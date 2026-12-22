@@ -1,0 +1,2926 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NFL Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='28' ry='17' fill='%238b4a1f' transform='rotate(-30 32 32)'/%3E%3C/svg%3E">
+  <style>
+/* ---------- theme tokens ---------- */
+:root {
+  --bg: #0a0e13;
+  --panel: #131a23;
+  --panel-2: #1a2330;
+  --line: #263243;
+  --text: #e9eef4;
+  --muted: #8a98aa;
+  --accent: #4da3ff;
+  --live: #ff4d4f;
+  --good: #3ddc84;
+  --warn: #ffb020;
+  --gold: #ffd54a;
+  --turf: #1d5a2a;
+  --turf-alt: #1a5126;
+  --los: #3b82f6;
+  --first: #ffd600;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --panel-2: #f1f4f8;
+  --line: #d5dce6;
+  --text: #121a24;
+  --muted: #5d6b7d;
+  --accent: #1366d6;
+  --turf: #3a8d4a;
+  --turf-alt: #368445;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* ---------- top bar ---------- */
+#topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  flex: 0 0 auto; min-height: 42px;
+}
+.brand { font-weight: 800; letter-spacing: .3px; font-size: 17px; }
+.brand .ball { margin-right: 4px; }
+.spacer { flex: 1; }
+button {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px;
+}
+button:hover { border-color: var(--accent); }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px;
+  border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .4px;
+}
+.pill.live { background: color-mix(in srgb, var(--live) 18%, transparent); color: var(--live); }
+.pill.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live); animation: pulse 1.4s infinite; }
+.pill.stale { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+
+.warnings {
+  background: color-mix(in srgb, var(--warn) 16%, var(--panel));
+  border-bottom: 1px solid var(--warn); color: var(--text);
+  padding: 6px 14px; font-size: 13px; flex: 0 0 auto; max-height: 20vh; overflow: auto;
+}
+.warnings b { color: var(--warn); }
+.warnings ul { margin: 2px 0 0; padding-left: 18px; }
+
+/* ---------- grid ---------- */
+#grid {
+  flex: 1 1 auto; min-height: 0; display: grid; gap: 10px; padding: 10px;
+}
+.empty { margin: auto; text-align: center; color: var(--muted); font-size: 18px; padding: 40px; }
+
+/* ---------- card ---------- */
+.card {
+  container-type: size;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+  position: relative;
+  transition: box-shadow .3s, border-color .3s;
+}
+.card.is-live { border-color: color-mix(in srgb, var(--live) 70%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--live) 40%, transparent), 0 0 18px color-mix(in srgb, var(--live) 22%, transparent); }
+.card.is-stale::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, transparent 0 12px, rgba(255,176,32,.06) 12px 24px); pointer-events: none; }
+
+.head { flex: 0 0 auto; min-width: 0; }
+.score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5em; padding: .55em .8em .35em; flex: 0 0 auto; }
+.team { display: flex; align-items: center; gap: .6em; min-width: 0; }
+.team.home { flex-direction: row-reverse; text-align: right; }
+.team img { width: 2.9em; height: 2.9em; object-fit: contain; flex: 0 0 auto; }
+.team .names { min-width: 0; line-height: 1.15; }
+.team .abbr { font-weight: 800; font-size: 1.15em; display: flex; align-items: center; gap: .35em; }
+.team.home .abbr { justify-content: flex-end; }
+.team .rec { color: var(--muted); font-size: .78em; }
+.team .pts { font-size: 2.3em; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 0 .15em; }
+.team.loser { opacity: .55; }
+.poss { width: .7em; height: .7em; border-radius: 50%; background: var(--gold); display: none; box-shadow: 0 0 6px var(--gold); }
+.team.has-ball .poss { display: inline-block; }
+.tos { display: flex; gap: 3px; margin-top: 3px; }
+.team.home .tos { justify-content: flex-end; }
+.tos i { width: .9em; height: .24em; border-radius: 2px; background: var(--gold); }
+.tos i.used { background: var(--line); }
+
+.mid { text-align: center; line-height: 1.2; min-width: 5em; max-width: 12em; }
+.mid .status { font-weight: 800; font-size: 1.05em; }
+.mid .status.live { color: var(--live); }
+.mid .sub { color: var(--muted); font-size: .78em; }
+
+.situation { display: flex; align-items: center; gap: .6em; padding: .15em .8em .3em; font-size: .9em; flex: 0 0 auto; min-height: 1.6em; }
+.situation .dd { font-weight: 800; white-space: nowrap; }
+.tag { font-size: .72em; font-weight: 800; letter-spacing: .5px; padding: .1em .55em; border-radius: 4px; }
+.tag.rz { background: color-mix(in srgb, var(--live) 85%, #000); color: #fff; }
+.tag.gl { background: var(--warn); color: #111; }
+.lastplay { color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; min-width: 0; font-size: .92em; }
+
+/* font-size lives on .inner (a descendant) because cq units resolve against an ANCESTOR container */
+.inner { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: clamp(11px, 2.2cqw, 22px); }
+.fieldwrap { flex: 0 1 auto; aspect-ratio: 1200 / 533; min-height: 70px; padding: 0 .6em; position: relative; display: flex; align-self: stretch; }
+.fieldwrap svg { width: 100%; height: 100%; display: block; }
+
+.players { flex: 0 1 auto; max-height: 46%; overflow: hidden auto; padding: .3em .6em .4em; display: flex; flex-direction: column; gap: .3em; scrollbar-width: thin; }
+.recent { flex: 1 1 0; min-height: 0; overflow: hidden; padding: .1em .9em .5em; color: var(--muted); font-size: .8em; display: none; }
+.recent .rp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .12em 0; border-top: 1px solid var(--line); }
+.recent .rp b { color: var(--text); font-weight: 700; margin-right: .4em; }
+@container (min-height: 760px) { .recent { display: block; } }
+
+/* wide cards: field on the right, scoring and stats on the left */
+@container (min-aspect-ratio: 7/4) {
+  .inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: .4em; font-size: clamp(11px, min(1.5cqw, 3.1cqh), 20px); }
+  .head { grid-column: 1; grid-row: 1; }
+  .situation { grid-column: 1; grid-row: 2; }
+  .players { grid-column: 1; grid-row: 3; max-height: none; align-content: start; }
+  .recent { display: none !important; }
+  .fieldwrap { grid-column: 2; grid-row: 1 / -1; align-self: center; padding: 0 .8em 0 0; min-height: 0; }
+  .byebody { grid-column: 1 / -1; grid-row: 1 / -1; }
+}
+.player {
+  display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto; align-items: center; gap: .6em;
+  background: var(--panel-2); border: 1px solid transparent; border-radius: 10px; padding: .3em .55em;
+  transition: background .3s, border-color .3s;
+}
+.player.in-play { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--panel-2)); box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 35%, transparent); }
+.player img { width: 2.6em; height: 2.6em; border-radius: 50%; object-fit: cover; background: var(--line); }
+.player .who { min-width: 0; line-height: 1.2; }
+.player .nm { font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.f-label.f-rz { fill: #ff7b7b; }
+.player .meta { color: var(--muted); font-size: .78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .role { color: var(--gold); font-weight: 800; text-transform: uppercase; }
+.stats { display: flex; gap: .15em; }
+.stat { text-align: center; min-width: 2.7em; padding: .1em .25em; border-radius: 6px; }
+.stat .v { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 1.1em; }
+.stat .l { color: var(--muted); font-size: .68em; letter-spacing: .4px; }
+.stat.flash { animation: flash 1.8s ease-out; }
+@keyframes flash {
+  0% { background: var(--gold); color: #111; transform: scale(1.18); }
+  60% { background: color-mix(in srgb, var(--gold) 35%, transparent); transform: scale(1); }
+  100% { background: transparent; }
+}
+.stat.flash .l { color: inherit; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ---------- matchup overlay + focus mode ---------- */
+#btn-overlay.on { border-color: #22c55e; color: #22c55e; }
+.fieldwrap { cursor: zoom-in; }
+.card:not(.focused) .fieldwrap:hover svg { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.card.focused .fieldwrap { cursor: default; }
+.focus-close { display: none; position: absolute; top: .7em; right: .9em; z-index: 6; background: var(--panel-2); font-weight: 700; }
+.card.focused .focus-close { display: block; }
+.card.focused { border-color: var(--accent); }
+
+.lineup { display: none; }
+.card.focused .lineup { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .9em; align-content: start; padding: .2em .8em .6em; overflow: auto; min-height: 0; flex: 1 1 0; scrollbar-width: thin; }
+.lu-col h4 { margin: .3em 0 .25em; font-size: .8em; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); }
+.lu { display: flex; align-items: center; gap: .45em; padding: .1em .4em; border-radius: 6px; font-size: .9em; white-space: nowrap; overflow: hidden; }
+.lu .dot { width: .7em; height: .7em; border-radius: 50%; background: var(--line); flex: 0 0 auto; }
+.lu .pos { width: 2.7em; flex: 0 0 auto; color: var(--muted); font-weight: 700; font-size: .8em; }
+.lu .who { overflow: hidden; text-overflow: ellipsis; }
+.lu.mine { background: color-mix(in srgb, #22c55e 20%, transparent); font-weight: 800; }
+.lu.mine .dot { background: #22c55e; }
+.lu.opp { background: color-mix(in srgb, #f59e0b 18%, transparent); font-weight: 700; }
+.lu.opp .dot { background: #f59e0b; }
+.lu-key { grid-column: 1 / -1; display: flex; gap: .8em; font-size: .85em; padding-top: .2em; }
+.lu-note { grid-column: 1 / -1; color: var(--muted); font-size: .75em; padding-top: .5em; line-height: 1.3; }
+@container (min-aspect-ratio: 7/4) {
+  .card.focused .inner { grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr); grid-template-rows: auto auto auto minmax(0, 1fr); font-size: clamp(12px, min(1.2cqw, 2.5cqh), 18px); }
+  .card.focused .players { grid-row: 3; }
+  .card.focused .lineup { grid-column: 1; grid-row: 4; }
+}
+
+/* ---------- player popup ---------- */
+.clickable-players .f-player { cursor: pointer; }
+.clickable-players .f-player:hover > circle:first-child { stroke-width: 4.5; }
+.card.focused .lu[data-id] { cursor: pointer; }
+.card.focused .lu[data-id]:hover { outline: 1px solid var(--accent); }
+.pp-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; animation: ppin .15s ease-out; }
+@keyframes ppin { from { opacity: 0; } }
+.pp { position: relative; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; width: min(760px, 100%); max-height: 88vh; overflow: auto; padding: 18px 20px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); font-size: 15px; }
+.pp-x { position: absolute; top: 10px; right: 12px; }
+.pp-head { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid var(--tc, var(--accent)); margin-bottom: 8px; }
+.pp-head img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; background: var(--line); flex: 0 0 auto; }
+.pp-name { font-size: 1.5em; font-weight: 800; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pp-meta { color: var(--muted); }
+.pp-tag { font-size: .5em; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.pp-tag.mine { background: color-mix(in srgb, #22c55e 25%, transparent); color: #22c55e; }
+.pp-tag.opp { background: color-mix(in srgb, #f59e0b 25%, transparent); color: #f59e0b; }
+.pp h3 { margin: 14px 0 4px; font-size: .85em; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.pp-live { color: var(--live); font-weight: 800; }
+.pp-tbl h4 { margin: 8px 0 4px; font-size: 1em; }
+.pp-scroll { overflow-x: auto; }
+.pp table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.pp th { color: var(--muted); font-size: .75em; font-weight: 700; padding: 4px 10px; text-align: center; white-space: nowrap; background: var(--panel-2); }
+.pp td { padding: 6px 10px; text-align: center; font-weight: 800; font-size: 1.15em; }
+.pp-note { color: var(--muted); margin: 6px 0; }
+.pp-note.warn { color: var(--warn); }
+
+/* ---------- bye / empty card ---------- */
+.byebody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4em; text-align: center; }
+.byebody .big { font-size: 3.2em; font-weight: 900; letter-spacing: 2px; color: var(--muted); }
+.byebody img { width: 5em; height: 5em; object-fit: contain; opacity: .85; }
+
+/* ---------- alert overlay on a card ---------- */
+.banner {
+  position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-weight: 900;
+  font-size: 2.4em; letter-spacing: 3px; padding: .25em 0; color: #111; z-index: 5; pointer-events: none;
+  animation: banner 5s ease-out forwards;
+}
+.banner.td { background: linear-gradient(90deg, transparent, var(--gold) 20% 80%, transparent); }
+.banner.to { background: linear-gradient(90deg, transparent, #ff7a59 20% 80%, transparent); }
+.banner small { display: block; font-size: .32em; letter-spacing: 1px; font-weight: 700; }
+@keyframes banner { 0% { opacity: 0; transform: scale(.6); } 8% { opacity: 1; transform: scale(1.05); } 14% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- field svg bits ---------- */
+.f-move { transition: transform 1.1s cubic-bezier(.25,.8,.25,1); }
+.f-fade { transition: opacity .5s; }
+.f-move.f-fade { transition: transform 1.1s cubic-bezier(.25,.8,.25,1), opacity .5s; }
+.no-anim .f-move, .no-anim .f-fade { transition: none !important; }
+.f-label { font: 700 22px system-ui, sans-serif; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.55); stroke-width: 4px; }
+.f-tiny { font: 600 10px system-ui, sans-serif; fill: rgba(255,255,255,.92); text-anchor: middle; pointer-events: none; }
+.f-name { font: 800 13px system-ui, sans-serif; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.8); stroke-width: 3.5px; text-anchor: middle; }
+.f-name.followed { fill: #7dffa8; }
+.f-name.opp { fill: #fcd34d; }
+.f-name.small { font-size: 12px; stroke-width: 3px; }
+.f-legend { font: 800 14px system-ui, sans-serif; fill: #fff; letter-spacing: .5px; }
+.f-note { font: 600 13px system-ui, sans-serif; fill: rgba(255,255,255,.75); }
+.f-mode.f-center { font-size: 72px; stroke-width: 8px; }
+.f-label.f-sub { font-size: 34px; stroke-width: 6px; }
+.f-mode { font: 900 30px system-ui, sans-serif; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: 6px; text-anchor: middle; letter-spacing: 3px; }
+
+/* ---------- TV mode ---------- */
+body.tv #topbar { min-height: 0; padding: 2px 10px; opacity: .55; }
+body.tv #topbar button { display: none; }
+body.tv .brand { font-size: 13px; }
+body.tv #grid { gap: 14px; padding: 14px; }
+body.tv .inner { font-size: clamp(13px, 2.8cqw, 28px); }
+@container (min-aspect-ratio: 7/4) { body.tv .inner { font-size: clamp(13px, min(1.8cqw, 3.6cqh), 24px); } }
+@media (max-width: 800px) {
+  body { overflow: auto; }
+  #grid { grid-template-columns: 1fr !important; grid-template-rows: none !important; }
+  .card { min-height: 520px; }
+}
+
+/* ---------- bet tracking ---------- */
+:root { --bet: #b583ff; --bet-hit: var(--good); --bet-miss: #ff6b6b; }
+#btn-bets.on { border-color: var(--bet); color: var(--bet); background: color-mix(in srgb, var(--bet) 14%, var(--panel-2)); }
+
+.betpanel { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 10px 0; overflow-x: auto; scrollbar-width: thin; }
+.bet { flex: 1 1 22em; min-width: 18em; max-width: 46em; background: var(--panel); border: 1px solid color-mix(in srgb, var(--bet) 55%, var(--line)); border-radius: 12px; padding: .5em .7em .6em; display: flex; flex-direction: column; gap: .35em; font-size: 14px; }
+.bet.st-achieved { border-color: var(--gold); box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 35%, transparent); }
+.bet.st-failed { border-color: color-mix(in srgb, var(--bet-miss) 70%, var(--line)); }
+.bet .bh { display: flex; align-items: baseline; gap: .6em; flex-wrap: wrap; }
+.bet .bn { font-weight: 800; font-size: 1.05em; }
+.bet .bk { font-size: .72em; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.bet .bs { margin-left: auto; font-size: .72em; font-weight: 800; letter-spacing: .5px; padding: .1em .6em; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.bet.st-live .bs { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.bet.st-achieved .bs { background: color-mix(in srgb, var(--gold) 25%, transparent); color: var(--gold); }
+.bet.st-failed .bs { background: color-mix(in srgb, var(--bet-miss) 22%, transparent); color: var(--bet-miss); }
+.bet .bar { height: .7em; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.bet .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.bet.st-achieved .bar > i { background: var(--gold); }
+.bet.st-failed .bar > i { background: var(--bet-miss); }
+.bet .bm { display: flex; gap: .8em; font-size: .78em; color: var(--muted); flex-wrap: wrap; }
+.bet .bm b { color: var(--text); }
+.bet .chips { display: flex; flex-direction: column; gap: 3px; }
+
+/* one leg: a progress bar with the player, stat, value and estimated chance on it */
+.chip { position: relative; display: flex; align-items: center; gap: .5em; padding: .15em .5em; border-radius: 7px; background: var(--panel-2); overflow: hidden; font-size: .82em; line-height: 1.5; min-width: 0; white-space: nowrap; border: 1px solid transparent; }
+.chip > * { position: relative; z-index: 1; }
+.chip .fill { position: absolute; z-index: 0; inset: 0 auto 0 0; width: 0; background: color-mix(in srgb, var(--accent) 38%, transparent); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.chip .who { font-weight: 800; }
+.chip .what { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.chip .val { font-weight: 800; font-variant-numeric: tabular-nums; }
+.chip .pr { font-size: .85em; color: var(--bet); font-weight: 800; min-width: 2.6em; text-align: right; }
+.chip.st-upcoming .fill { background: transparent; }
+.chip.st-achieved { border-color: color-mix(in srgb, var(--bet-hit) 70%, transparent); }
+.chip.st-achieved .fill { background: color-mix(in srgb, var(--bet-hit) 40%, transparent); }
+.chip.st-achieved .pr, .chip.st-achieved .val { color: var(--bet-hit); }
+.chip.st-failed { border-color: color-mix(in srgb, var(--bet-miss) 60%, transparent); }
+.chip.st-failed .fill { background: color-mix(in srgb, var(--bet-miss) 25%, transparent); }
+.chip.st-failed .val, .chip.st-failed .pr { color: var(--bet-miss); }
+.chip.st-unavailable { opacity: .65; }
+.chip.flash { animation: chipflash 1.6s ease-out; }
+@keyframes chipflash { 0% { box-shadow: 0 0 0 2px var(--gold); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* card header strip */
+.betbar { display: none; padding: 0 .8em .35em; flex-direction: column; gap: 3px; }
+body.bets-on .card.bet-on .betbar { display: flex; }
+body.bets-on .card.bet-on { border-color: var(--bet); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bet) 55%, transparent), 0 0 20px color-mix(in srgb, var(--bet) 30%, transparent); }
+body.bets-on .card.bet-off { opacity: .4; filter: saturate(.5); }
+body.bets-on .card.bet-off:hover { opacity: .75; }
+.card .bet-tag { display: none; position: absolute; top: 0; left: 0; z-index: 5; background: var(--bet); color: #14091f; font-size: .62em; font-weight: 800; letter-spacing: .8px; padding: .15em .8em; border-radius: 0 0 8px 0; }
+body.bets-on .card.bet-on .bet-tag { display: block; }
+
+/* players in the bet (rows in the card) */
+body.bets-on .player.bet-miss { opacity: .5; }
+
+/* ---------- hide fields ---------- */
+#btn-fields.on { border-color: var(--warn); color: var(--warn); }
+.card.nofield .inner { display: flex; flex-direction: column; }
+.card.nofield .players { max-height: none; flex: 1 1 auto; overflow: hidden auto; }
+.card.nofield .head, .card.nofield .situation { grid-column: auto; }
+
+/* ---------- dedicated bet page ---------- */
+body.page-bets #grid, body.page-bets #bets { display: none !important; }
+.betpage { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; display: grid; gap: 14px; align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 38em), 1fr)); font-size: 15px; }
+.betpage > .empty { grid-column: 1 / -1; }
+.bp-bet { background: var(--panel); border: 1px solid color-mix(in srgb, var(--bet) 50%, var(--line)); border-radius: 14px; padding: .8em .9em .9em; display: flex; flex-direction: column; gap: .6em; min-width: 0; }
+.bp-bet.st-achieved { border-color: var(--gold); box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 35%, transparent); }
+.bp-bet.st-failed { border-color: color-mix(in srgb, var(--bet-miss) 70%, var(--line)); }
+.bp-bet header { display: flex; align-items: flex-start; gap: .6em; }
+.bp-bet h2 { margin: 0; font-size: 1.25em; }
+.bp-bet .bk { color: var(--muted); font-size: .8em; text-transform: uppercase; letter-spacing: .6px; }
+.bp-bet .bs { margin-left: auto; font-size: .78em; font-weight: 800; letter-spacing: .5px; padding: .2em .8em; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.bp-bet.st-live .bs { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.bp-bet.st-achieved .bs { background: color-mix(in srgb, var(--gold) 25%, transparent); color: var(--gold); }
+.bp-bet.st-failed .bs { background: color-mix(in srgb, var(--bet-miss) 22%, transparent); color: var(--bet-miss); }
+.bar.big { position: relative; height: 1.5em; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.bar.big > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.bp-bet.st-achieved .bar.big > i { background: var(--gold); }
+.bp-bet.st-failed .bar.big > i { background: var(--bet-miss); }
+.bar.big .pct { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: .85em; text-shadow: 0 1px 2px rgba(0,0,0,.5); color: #fff; }
+.bp-bet .bm { display: flex; gap: 1.2em; color: var(--muted); font-size: .85em; flex-wrap: wrap; }
+.bp-bet .bm b { color: var(--text); }
+.legrows { display: flex; flex-direction: column; gap: .5em; }
+.lr { display: grid; grid-template-columns: 2.8em minmax(0, 1fr) minmax(8em, 1.2fr) 5.5em; grid-template-areas: "hs li bar pr" "hs gm gm gm"; gap: .15em .7em; align-items: center;
+  background: var(--panel-2); border: 1px solid transparent; border-radius: 10px; padding: .45em .6em; }
+.lr .hs { grid-area: hs; width: 2.8em; height: 2.8em; border-radius: 50%; object-fit: cover; background: var(--line); }
+.lr .li { grid-area: li; min-width: 0; line-height: 1.25; }
+.lr .ln { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr .lm { color: var(--muted); font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr .lbar { grid-area: bar; position: relative; height: 1.7em; border-radius: 8px; background: var(--bg); overflow: hidden; }
+.lr .lbar > i { position: absolute; inset: 0 auto 0 0; width: 0; background: color-mix(in srgb, var(--accent) 55%, transparent); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.lr .lval { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lr .lprob { grid-area: pr; text-align: right; line-height: 1.2; }
+.lr .lprob b { color: var(--bet); font-size: 1.15em; }
+.lr .lprob small { display: block; color: var(--muted); font-size: .7em; }
+.lr .lgame { grid-area: gm; justify-self: start; background: none; border: 0; padding: 0; color: var(--muted); font-size: .8em; cursor: pointer; text-align: left; }
+.lr .lgame:hover { color: var(--accent); text-decoration: underline; }
+.lr .lgame.live { color: var(--live); font-weight: 700; }
+.lr.st-achieved { border-color: color-mix(in srgb, var(--bet-hit) 65%, transparent); }
+.lr.st-achieved .lbar > i { background: color-mix(in srgb, var(--bet-hit) 55%, transparent); }
+.lr.st-achieved .lprob b { color: var(--bet-hit); }
+.lr.st-failed { border-color: color-mix(in srgb, var(--bet-miss) 60%, transparent); }
+.lr.st-failed .lbar > i { background: color-mix(in srgb, var(--bet-miss) 40%, transparent); }
+.lr.st-failed .lprob b { color: var(--bet-miss); }
+.lr.st-unavailable { opacity: .65; }
+.lr.flash { animation: chipflash 1.6s ease-out; }
+@media (max-width: 700px) {
+  .lr { grid-template-columns: 2.8em minmax(0, 1fr) 4.5em; grid-template-areas: "hs li pr" "bar bar bar" "gm gm gm"; }
+}
+
+body.nofield:not(.focus) #grid { align-content: start; overflow: auto; }
+body.nofield:not(.focus) .card { container-type: inline-size; min-height: 0; }
+
+/* ---------- player tags: mine = green, rival (fantasy opponent) = red, in a bet = purple ---------- */
+:root { --mine: #22c55e; --rival: #ef4444; }
+.player { border-width: 2px; }
+.player.side-mine { border-color: var(--mine); background: color-mix(in srgb, var(--mine) 12%, var(--panel-2)); }
+.player.side-opp { border-color: var(--rival); background: color-mix(in srgb, var(--rival) 12%, var(--panel-2)); }
+.player.bet-hit { border-color: var(--bet); background: color-mix(in srgb, var(--bet) 14%, var(--panel-2)); }
+/* in a bet AND on a side: dotted line in both colours */
+.player.bet-hit.side-mine { border: 2px dotted var(--bet); outline: 2px dotted var(--mine); outline-offset: 0; }
+.player.bet-hit.side-opp { border: 2px dotted var(--bet); outline: 2px dotted var(--rival); outline-offset: 0; }
+body.bets-on .player.bet-miss { opacity: .5; }
+.tg { font-size: .85em; font-weight: 800; letter-spacing: .4px; padding: 0 .4em; border-radius: 4px; margin-left: .2em; }
+.tg.mine { background: color-mix(in srgb, var(--mine) 25%, transparent); color: var(--mine); }
+.tg.rival { background: color-mix(in srgb, var(--rival) 25%, transparent); color: var(--rival); }
+.tg.bet { background: color-mix(in srgb, var(--bet) 25%, transparent); color: var(--bet); }
+.lu.rival { background: color-mix(in srgb, var(--rival) 18%, transparent); font-weight: 700; }
+.lu.rival .dot { background: var(--rival); }
+.lu.bet { background: color-mix(in srgb, var(--bet) 18%, transparent); font-weight: 700; }
+.lu.bet .dot { background: var(--bet); }
+.lu.bet.mine, .lu.bet.rival { outline: 1px dotted var(--bet); }
+.pp-tag.rival { background: color-mix(in srgb, var(--rival) 25%, transparent); color: var(--rival); }
+.pp-tag.bet { background: color-mix(in srgb, var(--bet) 25%, transparent); color: var(--bet); }
+
+</style>
+  <script>
+/* ================================================================================
+   EDIT ME. Everything this page follows is configured here (same fields as
+   config.json and bet_config.json). Save the file and refresh the browser.
+   Players: add "side": "mine" (default, green) or "opponent" (red, a player on your fantasy
+   opponent's team). Players in a bet are purple; in a bet AND on a side = dotted in both colours.
+   ================================================================================ */
+window.CONFIG = {
+  "refresh": {
+    "liveSeconds": 15,
+    "idleSeconds": 300
+  },
+  "teams": [],
+  "players": [
+    {
+      "name": "James Cook III",
+      "team": "BUF"
+    },
+    {
+      "name": "Javonte Williams",
+      "team": "DAL"
+    },
+    {
+      "name": "Luther Burden III",
+      "team": "CHI"
+    },
+    {
+      "name": "Caleb Williams",
+      "team": "CHI"
+    },
+    {
+      "name": "Trey McBride",
+      "team": "ARI"
+    },
+    {
+      "name": "Emmett Johnson",
+      "team": "KC",
+	  "side": "opponent"
+    },
+    {
+      "name": "Jahmyr Gibbs",
+      "team": "DET"
+    }
+  ],
+  "display": {
+    "gridColumns": "auto",
+    "theme": "dark",
+    "offGameStats": "lastGame"
+  },
+  "alerts": {
+    "touchdown": true,
+    "turnover": true,
+    "sound": false
+  }
+};
+
+window.BETS = {
+  "bets": [
+    {
+      "name": "Sunday NFL Parlay",
+      "legs": [
+        {
+          "player": "Josh Allen",
+          "team": "BUF",
+          "stat": "passYds",
+          "target": 225
+        },
+        {
+          "player": "James Cook III",
+          "team": "BUF",
+          "stat": "rushYds",
+          "target": 70
+        },
+        {
+          "player": "Trey McBride",
+          "team": "ARI",
+          "stat": "rec",
+          "target": 6
+        },
+        {
+          "player": "Jahmyr Gibbs",
+          "team": "DET",
+          "stat": "anyTd"
+        }
+      ]
+    },
+    {
+      "name": "Gibbs 80+ scrimmage",
+      "legs": [
+        {
+          "player": "Jahmyr Gibbs",
+          "team": "DET",
+          "stat": "rushYds",
+          "target": 80
+        }
+      ]
+    }
+  ]
+};
+/* One leg = a single bet, several legs = a parlay. stat: passYds passTd rushYds rushTd recYds rec
+   recTd totalTd fg (need a numeric "target", inclusive) or anyTd firstTd (no target). */
+</script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand"><span class="ball">&#127944;</span> NFL Tracker <span id="week" class="muted"></span></div>
+    <div class="spacer"></div>
+    <span id="livecount" class="pill live hidden"></span>
+    <span id="stale" class="pill stale hidden" role="status"></span>
+    <span id="updated" class="muted small"></span>
+    <button id="btn-betpage" class="hidden" title="Dedicated bet page (B)">&#127919; Bets</button>
+    <button id="btn-bets" class="hidden" title="Highlight the games and players in your bets (L)">&#9678; Highlight bets</button>
+    <button id="btn-fields" title="Show / hide the field graphics (V)">&#9645; Fields</button>
+    <button id="btn-overlay" title="Colour my players green and their matchups red (O)">&#9678; Matchups</button>
+    <button id="btn-refresh" title="Refresh now (R)">&#8635;</button>
+    <button id="btn-sound" title="Toggle alert sound (S)">&#128263;</button>
+    <button id="btn-theme" title="Toggle theme (D)">&#9790;</button>
+    <button id="btn-tv" title="TV mode (T)">TV</button>
+  </header>
+  <div id="warnings" class="warnings hidden" role="alert"></div>
+  <section id="bets" class="betpanel hidden" aria-label="Bet tracking"></section>
+  <main id="grid" aria-live="polite"></main>
+  <main id="betpage" class="betpage hidden" aria-label="Bets"></main>
+  <div id="empty" class="empty hidden"></div>
+  <script>
+const FieldMod = (() => {
+// Top-down field graphic (FLD-1..9) + matchup overlay + focus mode.
+//
+// Coordinates: x is 0..100 from the left goal line to the right goal line.
+// The AWAY team defends the left end zone and attacks right (direction +1);
+// the HOME team defends the right end zone and attacks left (direction -1).
+// The backend already speaks this coordinate system, so nothing is flipped here.
+//
+// ESPN has no public player-tracking data. The 22 markers are a PROJECTED lineup
+// (depth-chart starters, minus anyone Out/IR) placed in a generic formation at the line of
+// scrimmage, so they are illustrative, not where players really stand.
+
+const NS = "http://www.w3.org/2000/svg";
+const PX = 10;            // svg units per yard
+const EZ = 10;            // end zone depth in yards
+const W = (100 + 2 * EZ) * PX;   // 1200
+const H = 53.3 * PX;             // 533
+const MID = H / 2;
+
+const X = (yard) => (yard + EZ) * PX;
+
+const MINE = "#22c55e";   // overlay colours
+const FOE = "#f59e0b";      // matchup: the opposing marker nearest to one of my players (amber)
+const RIVAL = "#ef4444";    // a player on my fantasy opponent's team (red)
+const BET = "#b583ff";      // a player in one of my bets (purple)
+
+// slot -> [lateral yards from field centre, yards from the line of scrimmage]
+const OFF_GEO = {
+  lt: [-6.6, 1.5], lg: [-3.3, 1.5], c: [0, 1.5], rg: [3.3, 1.5], rt: [6.6, 1.5],
+  te: [10, 1.6], wr1: [-21, 1.6], wr2: [19, 1.6], wr3: [14, 2.8], qb: [0, 6], rb: [4.5, 6.5],
+};
+const DEF_GEO = {
+  lde: [-7, 2.6], ldt: [-2.6, 2.6], nt: [0, 2.6], rdt: [2.6, 2.6], rde: [7, 2.6],
+  wlb: [-10, 6.2], lilb: [-3.8, 6.2], mlb: [0, 6.4], rilb: [3.8, 6.2], slb: [10, 6.2],
+  lcb: [-22, 8], rcb: [20, 8], ss: [9, 15], fs: [-9, 15],
+};
+// used when the depth chart isn't available (4-3 base)
+// which marker slots a player of a given position may take (first free wins)
+const SLOT_FOR_OFF = { QB: ["qb"], RB: ["rb"], FB: ["rb"], HB: ["rb"], TE: ["te"], WR: ["wr3", "wr2", "wr1"] };
+const SLOT_FOR_DEF = {
+  DE: ["rde", "lde"], DT: ["rdt", "ldt"], NT: ["rdt", "ldt"], DL: ["rdt", "ldt"], EDGE: ["rde", "lde"],
+  LB: ["slb", "wlb", "mlb"], OLB: ["slb", "wlb"], ILB: ["mlb", "wlb", "slb"], MLB: ["mlb"],
+  CB: ["rcb", "lcb"], S: ["ss", "fs"], FS: ["fs", "ss"], SS: ["ss", "fs"], DB: ["rcb", "lcb", "ss", "fs"],
+};
+const DEFAULT_OFF = ["lt", "lg", "c", "rg", "rt", "te", "wr1", "wr2", "wr3", "qb", "rb"]
+  .map((s) => ({ slot: s, pos: s.toUpperCase().replace(/\d/, ""), name: null, id: null }));
+const DEFAULT_DEF = ["lde", "ldt", "rdt", "rde", "wlb", "mlb", "slb", "lcb", "rcb", "ss", "fs"]
+  .map((s) => ({ slot: s, pos: s.toUpperCase(), name: null, id: null }));
+const TARGET_SLOTS = ["wr1", "wr2", "wr3", "te"];
+
+function el(name, attrs = {}, parent) {
+  const n = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const move = (node, x, y = 0, extra = "") => { node.style.transform = `translate(${x}px, ${y}px) ${extra}`; };
+const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+class Field {
+  /** opts.onPlayer(slot, cls): called when a marker is clicked while in focus mode. */
+  constructor(container, opts = {}) {
+    this.onPlayer = opts.onPlayer || null;
+    this.focusMode = false;
+    this.svg = el("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet", role: "img" });
+    this.svg.classList.add("no-anim");
+    container.appendChild(this.svg);
+    this.modeTimer = null;
+    this.lastPlayId = null;
+    /** what the last update drew; the card uses it to render the lineup list */
+    this.view = { off: [], def: [], offTeam: null, defTeam: null, overlay: false };
+    this._build();
+    requestAnimationFrame(() => requestAnimationFrame(() => this.svg.classList.remove("no-anim")));
+  }
+
+  _build() {
+    const s = this.svg;
+    // turf + 5-yard stripes
+    el("rect", { x: 0, y: 0, width: W, height: H, fill: "var(--turf)", rx: 8 }, s);
+    for (let i = 0; i < 20; i += 2) {
+      el("rect", { x: X(i * 5), y: 0, width: 5 * PX, height: H, fill: "var(--turf-alt)" }, s);
+    }
+    // end zones
+    this.ezL = el("rect", { x: 0, y: 0, width: EZ * PX, height: H, fill: "#444" }, s);
+    this.ezR = el("rect", { x: X(100), y: 0, width: EZ * PX, height: H, fill: "#444" }, s);
+    this.ezLText = el("text", { class: "f-label", "text-anchor": "middle", transform: `translate(${EZ * PX / 2 + 8} ${MID}) rotate(-90)` }, s);
+    this.ezRText = el("text", { class: "f-label", "text-anchor": "middle", transform: `translate(${X(100) + EZ * PX / 2 - 8} ${MID}) rotate(90)` }, s);
+    // attacked-end-zone glow
+    this.glow = el("rect", { x: 0, y: 0, width: EZ * PX, height: H, fill: "none", stroke: "var(--gold)", "stroke-width": 5, opacity: 0, class: "f-fade" }, s);
+
+    // yard lines, numbers, hash marks
+    const lines = el("g", { stroke: "rgba(255,255,255,.7)", "stroke-width": 2 }, s);
+    for (let y = 0; y <= 100; y += 5) {
+      el("line", { x1: X(y), x2: X(y), y1: 0, y2: H, "stroke-width": y % 10 === 0 ? 2.5 : 1.3 }, lines);
+    }
+    const hashes = el("g", { stroke: "rgba(255,255,255,.55)", "stroke-width": 1.2 }, s);
+    for (let y = 1; y < 100; y++) {
+      if (y % 5 === 0) continue;
+      for (const hy of [MID - 9.2 * PX, MID + 9.2 * PX, 2, H - 2]) {
+        const tick = hy < 10 || hy > H - 10 ? 8 : 10;
+        el("line", { x1: X(y), x2: X(y), y1: hy - (hy < MID ? 0 : tick), y2: hy + (hy < MID ? tick : 0) }, hashes);
+      }
+    }
+    for (let y = 10; y <= 90; y += 10) {
+      const n = y <= 50 ? y : 100 - y;
+      for (const ty of [H * 0.2, H * 0.8]) {
+        el("text", { x: X(y), y: ty, fill: "rgba(255,255,255,.55)", "font-size": 30, "font-weight": 800,
+          "text-anchor": "middle", "font-family": "system-ui, sans-serif", transform: `rotate(${ty < MID ? 180 : 0} ${X(y)} ${ty})` }, s).textContent = n;
+      }
+    }
+
+    // drive bar (FLD-6)
+    this.drive = el("rect", { x: 0, y: 0, width: 1, height: H, fill: "#fff", opacity: 0, class: "f-move f-fade" }, s);
+    this.drive.style.transformOrigin = "0 0";
+    this.driveText = el("text", { class: "f-note", "text-anchor": "start", y: H - 8, opacity: 0 }, s);
+
+    // first-down (yellow) and line of scrimmage (blue) lines (FLD-3)
+    this.first = el("g", { class: "f-move f-fade", opacity: 0 }, s);
+    el("line", { x1: 0, x2: 0, y1: 0, y2: H, stroke: "var(--first)", "stroke-width": 5 }, this.first);
+    this.los = el("g", { class: "f-move f-fade", opacity: 0 }, s);
+    el("line", { x1: 0, x2: 0, y1: 0, y2: H, stroke: "var(--los)", "stroke-width": 5 }, this.los);
+
+    // projected formation markers (FLD-7)
+    this.markers = el("g", { class: "f-fade", opacity: 0 }, s);
+    this.off = Array.from({ length: 11 }, () => this._marker("off"));
+    this.def = Array.from({ length: 11 }, () => this._marker("def"));
+
+    // direction arrow + possession label (FLD-5)
+    this.arrow = el("g", { class: "f-move f-fade", opacity: 0 }, s);
+    this.arrowPath = el("path", { d: "M0 0 H110 M110 0 L92 -14 M110 0 L92 14", fill: "none", "stroke-width": 8, "stroke-linecap": "round", "stroke-linejoin": "round" }, this.arrow);
+    this.arrowText = el("text", { class: "f-label f-move f-fade", y: 0, "font-size": 20, opacity: 0 }, s);
+
+    // ball (FLD-2)
+    this.ball = el("g", { class: "f-move f-fade", opacity: 0 }, s);
+    el("ellipse", { rx: 15, ry: 9.5, fill: "#8b4a1f", stroke: "#2a1608", "stroke-width": 2 }, this.ball);
+    el("path", { d: "M-6 0 H6 M-3 -3 V3 M0 -3 V3 M3 -3 V3", stroke: "#fff", "stroke-width": 1.5 }, this.ball);
+
+    // yards-to-go label (FLD-4)
+    this.dist = el("g", { class: "f-move f-fade", opacity: 0 }, s);
+    this.distText = el("text", { class: "f-label", "text-anchor": "middle", y: 30, "font-size": 22 }, this.dist);
+
+    this.modeText = el("text", { class: "f-mode f-fade", x: W / 2, y: 118, opacity: 0 }, s);
+    this.centerText = el("text", { class: "f-mode f-center f-fade", x: W / 2, y: MID + 6, opacity: 0 }, s);
+    this.centerSub = el("text", { class: "f-label f-sub f-fade", x: W / 2, y: MID + 56, "text-anchor": "middle", opacity: 0 }, s);
+    this.approx = el("text", { class: "f-note", x: W - 16, y: H - 8, "text-anchor": "end", opacity: 0 }, s);
+    this.approx.textContent = "projected lineup · positions approximate";
+    this.rzBadge = el("text", { class: "f-label f-rz f-fade", x: 22, y: 34, opacity: 0, "font-size": 22 }, s);
+    this.rzBadge.textContent = "RED ZONE";
+
+    // overlay legend
+    this.legend = el("g", { class: "f-fade", opacity: 0 }, s);
+    // second row, so it can't collide with the "yards to go" label above it
+    el("rect", { x: W - 640, y: 46, width: 628, height: 34, rx: 8, fill: "rgba(0,0,0,.55)" }, this.legend);
+    [["MY PLAYERS", MINE], ["RIVAL", RIVAL], ["IN A BET", BET], ["MATCHUPS", FOE]].forEach(([label, color], i) => {
+      const x = W - 622 + i * 155;
+      el("circle", { cx: x, cy: 63, r: 8, fill: color, stroke: "#fff", "stroke-width": 2 }, this.legend);
+      el("text", { x: x + 14, y: 69, class: "f-legend" }, this.legend).textContent = label;
+    });
+  }
+
+  _marker(side) {
+    const g = el("g", { class: "f-move f-player" }, this.markers);
+    const c = el("circle", { r: 12, stroke: "#fff", "stroke-width": 2 }, g);
+    const t = el("text", { class: "f-tiny", y: 3.8 }, g);
+    const n = el("text", { class: "f-name f-fade", y: side === "def" ? 27 : -16, opacity: 0 }, g);
+    const ring = el("circle", { r: 17, fill: "none", stroke: "var(--gold)", "stroke-width": 3, opacity: 0, class: "f-fade" }, g);
+    // dotted ring for a bet player who is also on a side: purple dots alternating with the side colour
+    const d1 = el("circle", { r: 16, fill: "none", stroke: BET, "stroke-width": 3, "stroke-dasharray": "5 5", opacity: 0 }, g);
+    const d2 = el("circle", { r: 16, fill: "none", "stroke-width": 3, "stroke-dasharray": "5 5", "stroke-dashoffset": 5, opacity: 0 }, g);
+    // a generous invisible hit area so small markers are easy to click
+    el("circle", { r: 20, fill: "transparent" }, g);
+    const mk = { g, c, t, n, ring, d1, d2, side, slot: null, lat: 0, dep: 0 };
+    g.addEventListener("click", (e) => {
+      if (!this.focusMode || !mk.slot?.id || !this.onPlayer) return;
+      e.stopPropagation();
+      this.onPlayer(mk.slot, mk.cls || "");
+    });
+    return mk;
+  }
+
+  // ------------------------------------------------------------------- update
+  /**
+   * game: normalized Game.
+   * ctx: { tags:Map<athleteId,{side:"mine"|"opp"|null, bet:boolean}>, followedKeys:Set<nameKey>, overlay:boolean, focus:boolean }
+   */
+  update(game, ctx = {}) {
+    const { away, home } = game;
+    const sit = game.situation;
+    this.focusMode = !!ctx.focus;
+    this.svg.classList.toggle("clickable-players", this.focusMode);
+    this.ezL.setAttribute("fill", away.color);
+    this.ezR.setAttribute("fill", home.color);
+    this.ezLText.textContent = away.abbr;
+    this.ezRText.textContent = home.abbr;
+
+    const active = ["live", "halftime", "delayed"].includes(game.status);
+    const hasBall = active && sit && sit.ballX != null;
+
+    this._center(game, active, hasBall);
+    if (!hasBall) { this._hideBall(); this.view = { off: [], def: [], offTeam: null, defTeam: null, overlay: false }; return; }
+
+    const poss = sit.possessionTeamId === home.id ? home : sit.possessionTeamId === away.id ? away : null;
+    const other = poss === home ? away : home;
+    const dir = sit.direction || (poss === away ? 1 : -1);
+    const bx = X(sit.ballX);
+
+    // ball, LOS
+    this.ball.setAttribute("opacity", 1);
+    move(this.ball, bx, MID);
+    this.los.setAttribute("opacity", sit.down ? 1 : 0);
+    move(this.los, bx);
+
+    // first-down line + yardage label
+    const showFirst = sit.down && sit.firstDownX != null;
+    this.first.setAttribute("opacity", showFirst ? 1 : 0);
+    if (showFirst) move(this.first, X(sit.firstDownX));
+    if (sit.down && sit.yardsToEndzone != null) {
+      const toFirst = sit.isGoalToGo ? "goal to go" : `${sit.yardsToFirst} to 1st`;
+      this.distText.textContent = `${toFirst} · ${Math.round(sit.yardsToEndzone)} to goal`;
+      this.dist.setAttribute("opacity", 1);
+      move(this.dist, Math.max(190, Math.min(W - 190, bx)), 0);
+    } else {
+      this.dist.setAttribute("opacity", 0);
+    }
+
+    // drive bar
+    const d = sit.drive;
+    if (d && poss) {
+      const x0 = Math.min(X(d.startX), bx), x1 = Math.max(X(d.startX), bx);
+      this.drive.setAttribute("fill", poss.color === "#444444" ? "#fff" : poss.altColor);
+      this.drive.setAttribute("opacity", 0.22);
+      this.drive.style.transform = `translate(${x0}px, 0px) scale(${Math.max(1, x1 - x0)}, 1)`;
+      const label = d.description || (d.plays != null ? `${d.plays} plays, ${d.yards} yds` : "");
+      this.driveText.textContent = label ? `DRIVE: ${label}` : "";
+      this.driveText.setAttribute("x", Math.max(14, Math.min(x0 + 6, W - 260)));
+      this.driveText.setAttribute("opacity", label ? 0.9 : 0);
+    } else {
+      this.drive.setAttribute("opacity", 0);
+      this.driveText.setAttribute("opacity", 0);
+    }
+
+    // direction arrow + possession highlight
+    if (poss) {
+      const start = dir === 1 ? Math.min(bx + 24, W - 200) : Math.max(bx - 24, 200);
+      this.arrow.setAttribute("opacity", 0.95);
+      move(this.arrow, start, H - 38, `scale(${dir}, 1)`);
+      this.arrowPath.setAttribute("stroke", poss.altColor && poss.altColor !== "#888888" ? lighten(poss.altColor) : "#fff");
+      this.arrowText.textContent = poss.abbr;
+      this.arrowText.setAttribute("text-anchor", dir === 1 ? "start" : "end");
+      this.arrowText.setAttribute("opacity", 1);
+      move(this.arrowText, start + dir * 124, H - 31);
+      // glow on the end zone being attacked
+      this.glow.setAttribute("x", dir === 1 ? X(100) : 0);
+      this.glow.setAttribute("opacity", sit.isRedZone ? 0.9 : 0);
+    } else {
+      this.arrow.setAttribute("opacity", 0);
+      this.arrowText.setAttribute("opacity", 0);
+      this.glow.setAttribute("opacity", 0);
+    }
+    this.rzBadge.setAttribute("opacity", sit.isRedZone ? 1 : 0);
+    this.rzBadge.textContent = sit.isGoalToGo ? "GOAL TO GO" : "RED ZONE";
+
+    // projected formation + matchup overlay
+    const showForm = sit.down != null && poss && game.status === "live";
+    this.markers.setAttribute("opacity", showForm ? 1 : 0);
+    this.markers.style.pointerEvents = showForm ? "" : "none";   // hidden markers must not eat clicks
+    this.approx.setAttribute("opacity", showForm ? 0.85 : 0);
+    if (showForm) this._formation(game, sit, poss, other, dir, bx, ctx);
+    else {
+      this.legend.setAttribute("opacity", 0);
+      this.view = { off: [], def: [], offTeam: null, defTeam: null, overlay: false };
+    }
+
+    // transient call-out for the latest play
+    this._callout(sit, game);
+  }
+
+  _formation(game, sit, poss, other, dir, bx, ctx) {
+    const lineup = game.lineup || {};
+    const offSlots = lineup[poss.id]?.offense?.length ? lineup[poss.id].offense : DEFAULT_OFF;
+    const defSlots = lineup[other.id]?.defense?.length ? lineup[other.id].defense : DEFAULT_DEF;
+    const tags = ctx.tags || new Map([...(ctx.followedIds || [])].map((id) => [id, { side: "mine", bet: false }]));
+
+    const place = (markers, slots, geo, color, sign) => {
+      markers.forEach((m, i) => {
+        const slot = slots[i];
+        if (!slot) { m.slot = null; m.g.style.opacity = 0; m.g.style.pointerEvents = "none"; return; }
+        m.g.style.pointerEvents = "";
+        const [lat, depth] = geo[slot.slot] || [(i - 5) * 4.5, 1 + (i % 3) * 2];
+        m.slot = slot; m.lat = lat; m.dep = sign * depth;     // signed yards from the LOS, offense negative
+        m.g.style.opacity = 1;
+        m.x = bx + sign * dir * depth * PX; m.y = MID + lat * PX;
+        move(m.g, m.x, m.y);
+        m.t.textContent = slot.pos;
+        m.baseColor = color;
+        m.tag = (slot.id && tags.get(String(slot.id))) || null;
+        m.cls = m.tag?.side === "mine" ? "mine" : "";
+      });
+    };
+    place(this.off, offSlots, OFF_GEO, poss.color, -1);   // offense lines up behind the ball
+    place(this.def, defSlots, DEF_GEO, other.color, 1);   // defense in front of it
+
+    // A tagged player the lineup doesn't name (no depth chart, or a backup) is slotted into a free marker
+    // at his position, so he still shows up in his colour.
+    for (const [id, t] of tags) {
+      if (!t.pos || !t.team) continue;
+      const onOffense = t.team === poss.abbr;
+      if (!onOffense && t.team !== other.abbr) continue;
+      const markers = onOffense ? this.off : this.def;
+      if (markers.some((m) => m.slot && String(m.slot.id) === String(id))) continue;
+      const keys = (onOffense ? SLOT_FOR_OFF : SLOT_FOR_DEF)[String(t.pos).toUpperCase()];
+      if (!keys) continue;
+      const target = keys.map((k) => markers.find((m) => m.slot && m.slot.slot === k && !m.tag)).find(Boolean);
+      if (!target) continue;
+      target.slot = { ...target.slot, id: String(id), name: t.name };
+      target.tag = t;
+      target.cls = t.side === "mine" ? "mine" : "";
+    }
+
+    // matchups: nearest opposing marker(s) to each of my players
+    const overlay = !!ctx.overlay;
+    const all = [...this.off, ...this.def].filter((m) => m.slot);
+    if (overlay) {
+      for (const m of all) if (m.cls === "mine") {
+        const foes = (m.side === "off" ? this.def : this.off).filter((f) => f.slot && !f.tag);
+        const heavy = ["qb", "c", "lg", "rg", "lt", "rt", "nt", "ldt", "rdt", "lde", "rde"].includes(m.slot.slot);
+        foes.sort((a, b) => dist(m, a) - dist(m, b)).slice(0, heavy ? 2 : 1).forEach((f) => { f.cls = "opp"; });
+      }
+    }
+    const anyTag = all.some((m) => m.tag);
+    this.legend.setAttribute("opacity", anyTag ? 1 : 0);
+
+    // colours, rings, labels
+    const roles = sit.lastPlay?.roles || [];
+    const tagged = new Map();            // marker -> name to print (from the current play)
+    // ESPN play text uses 'P.Mahomes'; lineup names are full ('Patrick Mahomes')
+    const byName = (name) => all.find((m) => m.slot.name && abbrKey(m.slot.name) === nameKey(name));
+    for (const r of roles) {
+      let m = byName(r.name);
+      // Only guess a marker when the lineup has no names. If it does and this player isn't in
+      // it (a backup, say), pinning the name on some starter would be wrong.
+      const named = this.off.some((x) => x.slot?.name);
+      if (!m && !named) {
+        if (r.role === "passer") m = this.off.find((x) => x.slot?.slot === "qb");
+        else if (r.role === "rusher") m = this.off.find((x) => x.slot?.slot === "rb");
+        else if (r.role === "target") {
+          const pool = this.off.filter((x) => x.slot && TARGET_SLOTS.includes(x.slot.slot));
+          m = pool[hash(r.name) % Math.max(1, pool.length)];
+        } else if (["tackler", "sacker", "defender"].includes(r.role)) {
+          const pool = this.def.filter((x) => x.slot);
+          m = pool[hash(r.name) % Math.max(1, pool.length)];
+        }
+      }
+      if (m) tagged.set(m, r.name);
+    }
+
+    const toLabel = [];
+    all.forEach((m) => {
+      const t = m.tag;
+      const sideColor = t?.side === "mine" ? MINE : t?.side === "opp" ? RIVAL : null;
+      // tagged players are always coloured: my side green, rival red, bet-only purple
+      const fill = t ? (sideColor || BET) : overlay && m.cls === "opp" ? FOE : m.baseColor;
+      m.c.setAttribute("fill", fill);
+      m.c.setAttribute("stroke-width", t || (overlay && m.cls) ? 3.5 : 2);
+      const dual = !!(t && t.bet && sideColor);
+      m.d1.setAttribute("opacity", dual ? 1 : 0);
+      m.d2.setAttribute("opacity", dual ? 1 : 0);
+      if (dual) m.d2.setAttribute("stroke", sideColor);
+      m.g.style.opacity = overlay && !t && !m.cls && anyTag ? 0.5 : 1;
+      const playName = tagged.get(m);
+      const followedInPlay = playName && ctx.followedKeys?.has(nameKey(playName));
+      m.ring.setAttribute("opacity", followedInPlay ? 1 : 0);
+      // labels: players in the play, my players/matchups in overlay mode, everyone in focus mode
+      const showName = ctx.focus || playName || t || (overlay && m.cls);
+      const text = playName || m.slot.name || "";
+      m.n.textContent = ctx.focus ? lastName(text) || m.slot.pos : text ? shortName(text) : "";
+      m.n.classList.toggle("followed", !!followedInPlay || !!t);
+      m.n.classList.toggle("opp", overlay && m.cls === "opp");
+      m.n.classList.toggle("small", !!ctx.focus);
+      const visible = !!(showName && m.n.textContent);
+      m.n.setAttribute("opacity", visible ? 1 : 0);
+      if (visible) toLabel.push({ m, prio: t ? 0 : m.cls === "opp" ? 1 : playName ? 2 : 3 });
+    });
+    this._placeLabels(toLabel.sort((a, b) => a.prio - b.prio).map((t) => t.m), all, !!ctx.focus);
+
+    this.view = {
+      overlay,
+      offTeam: poss, defTeam: other,
+      off: this.off.filter((m) => m.slot).map((m) => ({ ...m.slot, cls: clsOf(m) })),
+      def: this.def.filter((m) => m.slot).map((m) => ({ ...m.slot, cls: clsOf(m) })),
+    };
+  }
+
+  /** Greedy label layout: try spots around each marker until one avoids other labels and markers. */
+  _placeLabels(order, all, small) {
+    const charW = small ? 6.9 : 7.7, h = small ? 13 : 15;
+    const spots = [[0, -18, "middle"], [0, 29, "middle"], [-18, 4, "end"], [18, 4, "start"],
+                   [0, -33, "middle"], [0, 44, "middle"], [-18, -13, "end"], [18, -13, "start"],
+                   [-18, 22, "end"], [18, 22, "start"], [0, -48, "middle"], [0, 59, "middle"]];
+    const circles = all.map((m) => ({ m, x: m.x, y: m.y, r: 15 }));
+    const placed = [];
+    const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    for (const m of order) {
+      const w = m.n.textContent.length * charW + 6;
+      let best = null;
+      for (const [dx, dy, anchor] of spots) {
+        const x = m.x + dx, y = m.y + dy;
+        const x0 = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
+        const box = { x0, x1: x0 + w, y0: y - h + 3, y1: y + 4 };
+        const clash = placed.some((p) => hit(box, p))
+          || circles.some((c) => c.m !== m && hit(box, { x0: c.x - c.r, x1: c.x + c.r, y0: c.y - c.r, y1: c.y + c.r }))
+          || x0 < 0 || x0 + w > W || box.y0 < 0 || box.y1 > H;
+        if (!clash) { best = { dx, dy, anchor, box }; break; }
+        best = best || { dx, dy, anchor, box };
+      }
+      m.n.setAttribute("x", best.dx);
+      m.n.setAttribute("y", best.dy);
+      m.n.style.textAnchor = best.anchor;
+      placed.push(best.box);
+    }
+  }
+
+  _callout(sit, game) {
+    const lp = sit.lastPlay;
+    const id = lp?.id ?? null;
+    const fresh = id !== null && id !== this.lastPlayId;
+    const firstLook = this.lastPlayId === null;
+    if (fresh) this.lastPlayId = id;
+    let text = "";
+    if (lp?.touchdown) text = "TOUCHDOWN";
+    else if (lp?.turnover) text = "TURNOVER";
+    else if (sit.mode === "kickoff") text = "KICKOFF";
+    else if (sit.mode === "punt") text = "PUNT";
+    else if (sit.mode === "fg") text = lp && /good/i.test(lp.type + lp.text) ? "FIELD GOAL GOOD" : "FIELD GOAL TRY";
+    else if (sit.mode === "pat") text = "EXTRA POINT";
+    if (fresh && text && !firstLook) {
+      this.modeText.textContent = text;
+      this.modeText.setAttribute("opacity", 1);
+      clearTimeout(this.modeTimer);
+      this.modeTimer = setTimeout(() => this.modeText.setAttribute("opacity", 0), 4200);
+    } else if (!text) {
+      this.modeText.setAttribute("opacity", 0);
+    }
+  }
+
+  _hideBall() {
+    for (const n of [this.ball, this.los, this.first, this.dist, this.drive, this.driveText, this.arrow, this.arrowText,
+                     this.markers, this.approx, this.rzBadge, this.glow, this.modeText, this.legend]) n.setAttribute("opacity", 0);
+  }
+
+  // empty / non-live field states (FLD-9)
+  _center(game, active, hasBall) {
+    let big = "", sub = "";
+    if (game.status === "pre") {
+      big = "KICKOFF";
+      sub = fmtKickoff(game.kickoff);
+    } else if (game.status === "final") {
+      big = "FINAL";
+      sub = `${game.away.abbr} ${game.away.score} – ${game.home.score} ${game.home.abbr}`;
+    } else if (game.status === "halftime") {
+      big = "HALFTIME";
+    } else if (game.status === "postponed") {
+      big = "POSTPONED";
+    } else if (game.status === "delayed" && !hasBall) {
+      big = "DELAYED";
+    } else if (active && !hasBall) {
+      big = game.statusText;
+    }
+    this.centerText.textContent = big;
+    this.centerSub.textContent = sub;
+    this.centerText.setAttribute("opacity", big ? 0.92 : 0);
+    this.centerSub.setAttribute("opacity", sub ? 0.95 : 0);
+  }
+}
+
+const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.dep - b.dep) * 1.4);
+
+/** Space-separated tags for a marker: mine | rival | bet | opp (matchup). Used by the lineup list and popup. */
+function clsOf(m) {
+  const t = m.tag;
+  return [t?.side === "mine" ? "mine" : t?.side === "opp" ? "rival" : "", t?.bet ? "bet" : "", !t && m.cls === "opp" ? "opp" : ""]
+    .filter(Boolean).join(" ");
+}
+
+function nameKey(name) {
+  return String(name || "").toLowerCase().replace(/[^a-z]/g, "");
+}
+
+/** 'Patrick Mahomes' -> 'pmahomes' (matches ESPN's 'P.Mahomes' after nameKey). */
+function abbrKey(full) {
+  const parts = String(full || "").replace(/\b(jr|sr|ii|iii|iv)\b\.?/gi, "").trim().split(/\s+/);
+  if (parts.length < 2) return nameKey(full);
+  return nameKey(parts[0][0] + parts.slice(1).join(""));
+}
+
+/** 'Patrick Mahomes' -> 'P.Mahomes'; already-short names pass through. */
+function shortName(full) {
+  const parts = String(full || "").replace(/\b(jr|sr|ii|iii|iv)\b\.?/gi, "").trim().split(/\s+/);
+  if (parts.length < 2 || /^[A-Z]\.[A-Za-z]/.test(parts[0])) return parts.join(" ");
+  return `${parts[0][0]}.${parts.slice(1).join(" ")}`;
+}
+
+function lastName(full) {
+  const s = shortName(full);
+  return s.includes(".") ? s.slice(s.indexOf(".") + 1) : s;
+}
+
+function fmtKickoff(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  return d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function lighten(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => Math.min(255, c + 90);
+  return `rgb(${f((n >> 16) & 255)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
+}
+
+return { Field, abbrKey, fmtKickoff };
+})();
+</script>
+<script>
+// Standalone backend: a JavaScript port of the Flask app's nfl/ package (espn.py, normalize.py,
+// stats.py, bets.py, service.py). It runs inside the page, calls ESPN directly from the browser and
+// exposes window.NFL_API (state / player / refresh), which app.js uses instead of HTTP.
+//
+// Differences from the Python version:
+//   * no depth-chart endpoint (ESPN does not allow browser calls to it), so field markers use the
+//     generic formation without names;
+//   * config comes from the CONFIG and BETS constants at the top of the HTML file (no hot reload);
+//   * caches live in localStorage instead of .cache/.
+//
+// Requires globals CONFIG and BETS (defined by the page before this script).
+(() => {
+"use strict";
+
+// ====================================================================== util
+const get = (obj, path, def) => {
+  let cur = obj;
+  for (const k of String(path).split(".")) {
+    if (cur == null) return def;
+    cur = cur[k];
+  }
+  return cur == null ? def : cur;
+};
+const toInt = (v, def = 0) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.trunc(n) : def; };
+const stripAccents = (t) => String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "");
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v"]);
+function normName(name) {
+  const text = stripAccents(name).toLowerCase().replace(/-/g, " ").replace(/[^a-z\s]/g, "");
+  return text.split(/\s+/).filter((p) => p && !SUFFIXES.has(p)).join(" ");
+}
+function abbrName(full) {
+  const parts = normName(full).split(" ").filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.length === 1) return parts[0];
+  return `${parts[0][0]}.${parts.slice(1).join("")}`;
+}
+const keyOf = (t) => String(t || "").toLowerCase().replace(/[^a-z]/g, "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function similarity(a, b) {   // 0..1 edit-distance ratio (stands in for difflib)
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+
+class EspnError extends Error {}
+
+// ======================================================================= ESPN
+// site.web.api.espn.com answers browser (CORS) requests; the site.api.espn.com host the Flask app uses does not.
+const SITE = "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl";
+const WEB = "https://site.web.api.espn.com/apis/common/v3/sports/football/nfl";
+const CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl";
+
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* full or blocked */ } };
+
+const mem = new Map();        // url -> {exp, data}
+const inflight = new Map();   // url -> Promise
+async function getJson(url, params, ttl = 0) {
+  const full = params ? `${url}?${new URLSearchParams(params)}` : url;
+  const hit = mem.get(full);
+  if (hit && hit.exp > Date.now()) return hit.data;
+  if (inflight.has(full)) return inflight.get(full);
+  const p = (async () => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(full, { signal: ctl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json();
+      mem.set(full, { exp: Date.now() + ttl * 1000, data });
+      return data;
+    } catch (e) {
+      throw new EspnError(`${full}: ${e.message || e}`);
+    } finally {
+      clearTimeout(t);
+      inflight.delete(full);
+    }
+  })();
+  inflight.set(full, p);
+  return p;
+}
+
+/** Cache loader() in localStorage for ttl seconds; fall back to a stale copy if ESPN fails. */
+async function disk(name, ttl, loader) {
+  const key = `nflt:${name}`;
+  let saved = null;
+  try { saved = JSON.parse(lsGet(key) || "null"); } catch { /* ignore */ }
+  if (saved && Date.now() - saved.t < ttl * 1000) return saved.d;
+  try {
+    const d = await loader();
+    lsSet(key, JSON.stringify({ t: Date.now(), d }));
+    return d;
+  } catch (e) {
+    if (saved) return saved.d;
+    throw e;
+  }
+}
+
+const E = {
+  scoreboard: () => getJson(`${SITE}/scoreboard`, null, 3),
+  summary: (id, final = false) => getJson(`${SITE}/summary`, { event: id }, final ? 3600 : 3),
+  teamSchedule: (id) => getJson(`${SITE}/teams/${id}/schedule`, null, 1800),
+  gamelog: (id) => getJson(`${WEB}/athletes/${id}/gamelog`, null, 600),
+  overview: (id) => getJson(`${WEB}/athletes/${id}/overview`, null, 600),
+  teams: () => disk("teams", 7 * 86400, async () => {
+    // /teams isn't open to browsers, but the standings feed lists the same 32 teams and is.
+    const data = await getJson("https://site.web.api.espn.com/apis/v2/sports/football/nfl/standings", null, 0);
+    const out = [];
+    for (const conf of data.children || []) for (const e of get(conf, "standings.entries", [])) if (e.team) out.push(e.team);
+    if (out.length < 30) throw new EspnError("team list unavailable");
+    return out;
+  }),
+  roster: (teamId) => disk(`roster_${teamId}`, 86400, async () => {
+    const data = await getJson(`${SITE}/teams/${teamId}/roster`, null, 0);
+    const out = [];
+    const keep = (a) => out.push({
+      id: a.id, displayName: a.displayName, fullName: a.fullName, jersey: a.jersey,
+      position: { abbreviation: get(a, "position.abbreviation", "") },
+      headshot: a.headshot ? { href: a.headshot.href } : undefined,
+      age: a.age, displayHeight: a.displayHeight, displayWeight: a.displayWeight,
+      experience: a.experience ? { years: a.experience.years } : undefined,
+    });
+    for (const grp of data.athletes || []) {
+      if (grp && grp.items) grp.items.forEach(keep); else if (grp) keep(grp);
+    }
+    return out;
+  }),
+  /** Sportsbook player prop lines = ESPN's "expected stat line": {athleteId: {propTypeId: line}}. */
+  async propLines(eventId, wanted, started) {
+    try {
+      return await disk(`props_${eventId}`, started ? 7 * 86400 : 3 * 3600, async () => {
+        const url = `${CORE}/events/${eventId}/competitions/${eventId}/odds/100/propBets`;
+        const out = {};
+        let page = 1, pages = 1;
+        while (page <= pages && page <= 30) {
+          const data = await getJson(url, { limit: 200, page }, 60);
+          pages = toInt(data.pageCount, 1);
+          for (const it of data.items || []) {
+            const ref = get(it, "athlete.$ref", "");
+            const tid = String(get(it, "type.id", ""));
+            const val = get(it, "current.target.value");
+            if (!ref.includes("/athletes/") || !wanted.has(tid) || val == null) continue;
+            const aid = ref.split("/athletes/")[1].split("?")[0];
+            (out[aid] = out[aid] || {})[tid] = Number(val);
+          }
+          page++;
+        }
+        return out;
+      });
+    } catch { return {}; }
+  },
+};
+
+// ================================================================== stats catalog
+const STAT_CATALOG = {
+  passCmpAtt: ["C/ATT", "passing.completions/passingAttempts", ["completions", "passingAttempts"]],
+  passYds: ["YDS", "passing.passingYards", ["passingYards"]],
+  passTd: ["TD", "passing.passingTouchdowns", ["passingTouchdowns"]],
+  passInt: ["INT", "passing.interceptions", ["interceptions"]],
+  passRtg: ["RTG", "passing.QBRating", ["QBRating"]],
+  passSacks: ["SACK", "passing.sacks-sackYardsLost", ["sacks"]],
+  rushCar: ["CAR", "rushing.rushingAttempts", ["rushingAttempts"]],
+  rushYds: ["YDS", "rushing.rushingYards", ["rushingYards"]],
+  rushAvg: ["AVG", "rushing.yardsPerRushAttempt", ["yardsPerRushAttempt"]],
+  rushTd: ["TD", "rushing.rushingTouchdowns", ["rushingTouchdowns"]],
+  rushLong: ["LNG", "rushing.longRushing", ["longRushing"]],
+  rec: ["REC", "receiving.receptions", ["receptions"]],
+  tgt: ["TGT", "receiving.receivingTargets", ["receivingTargets"]],
+  recYds: ["YDS", "receiving.receivingYards", ["receivingYards"]],
+  recTd: ["TD", "receiving.receivingTouchdowns", ["receivingTouchdowns"]],
+  recLong: ["LNG", "receiving.longReception", ["longReception"]],
+  fg: ["FG", "kicking.fieldGoalsMade/fieldGoalAttempts", ["fieldGoalsMade", "fieldGoalAttempts"]],
+  xp: ["XP", "kicking.extraPointsMade/extraPointAttempts", ["extraPointsMade", "extraPointAttempts"]],
+  kickLong: ["LNG", "kicking.longFieldGoalMade", ["longFieldGoalMade"]],
+  tck: ["TCK", "defensive.totalTackles", ["totalTackles"]],
+  solo: ["SOLO", "defensive.soloTackles", ["soloTackles"]],
+  sack: ["SACK", "defensive.sacks", ["sacks"]],
+  tfl: ["TFL", "defensive.tacklesForLoss", ["tacklesForLoss"]],
+  defInt: ["INT", "interceptions.interceptions", ["interceptions"]],
+  pd: ["PD", "defensive.passesDefended", ["passesDefended"]],
+  punts: ["NO", "punting.punts", ["punts"]],
+  puntAvg: ["AVG", "punting.grossAvgPuntYards", ["grossAvgPuntYards"]],
+};
+const GROUP_DEFAULTS = {
+  QB: ["passCmpAtt", "passYds", "passTd", "passInt", "passRtg"],
+  RB: ["rushCar", "rushYds", "rushAvg", "rushTd"],
+  REC: ["rec", "tgt", "recYds", "recTd"],
+  K: ["fg", "xp"],
+  DEF: ["tck", "sack", "defInt", "pd"],
+  P: ["punts", "puntAvg"],
+  OTHER: [],
+};
+const POS_TO_GROUP = {
+  QB: "QB", RB: "RB", FB: "RB", HB: "RB", WR: "REC", TE: "REC", K: "K", PK: "K", P: "P",
+  DE: "DEF", DT: "DEF", NT: "DEF", DL: "DEF", EDGE: "DEF", LB: "DEF", OLB: "DEF", ILB: "DEF", MLB: "DEF",
+  CB: "DEF", S: "DEF", FS: "DEF", SS: "DEF", DB: "DEF",
+};
+const positionGroup = (pos) => POS_TO_GROUP[String(pos || "").toUpperCase()] || "OTHER";
+const statIdsFor = (group, overrides) => (overrides && overrides[group]) || GROUP_DEFAULTS[group] || [];
+const statLabels = (ids) => ids.map((i) => STAT_CATALOG[i][0]);
+function fromBoxscore(cats, ids) {
+  return ids.map((sid) => {
+    const [cat, key] = [STAT_CATALOG[sid][1].split(".")[0], STAT_CATALOG[sid][1].split(".").slice(1).join(".")];
+    const v = (cats[cat] || {})[key];
+    return v == null ? "-" : String(v);
+  });
+}
+function fromNamed(values, ids) {
+  return ids.map((sid) => {
+    const parts = STAT_CATALOG[sid][2].map((n) => values[n]);
+    return parts.every((p) => p != null) ? parts.join("/") : "-";
+  });
+}
+
+// ================================================================== normalize
+const ACTIVE = ["live", "halftime", "delayed"];
+const STATUS = {
+  STATUS_SCHEDULED: "pre", STATUS_IN_PROGRESS: "live", STATUS_END_PERIOD: "live", STATUS_HALFTIME: "halftime",
+  STATUS_FINAL: "final", STATUS_FINAL_OVERTIME: "final", STATUS_DELAYED: "delayed", STATUS_RAIN_DELAY: "delayed",
+  STATUS_SUSPENDED: "delayed", STATUS_POSTPONED: "postponed", STATUS_CANCELED: "postponed",
+};
+function statusOf(status) {
+  const t = get(status, "type", {}) || {};
+  const name = t.name || "", state = t.state || "";
+  const st = STATUS[name] || { pre: "pre", in: "live", post: "final" }[state] || "pre";
+  const period = toInt(get(status, "period"), 0);
+  const clock = get(status, "displayClock", "") || "";
+  let text;
+  if (st === "live") {
+    if (name === "STATUS_END_PERIOD") text = period <= 4 ? `End of Q${period}` : "End of OT";
+    else text = (period <= 4 ? `Q${period} ${clock}` : `OT ${clock}`).trim();
+  } else if (st === "halftime") text = "Halftime";
+  else if (st === "final") text = t.detail || t.description || "Final";
+  else if (st === "pre") text = t.shortDetail || t.detail || "Scheduled";
+  else text = t.description || t.detail || st[0].toUpperCase() + st.slice(1);
+  return [st, text];
+}
+function teamModel(c) {
+  const t = c.team || {};
+  let logo = t.logo;
+  if (!logo) { const logos = t.logos || []; logo = logos.length ? logos[0].href : null; }
+  let record = null;
+  const recs = c.records || (Array.isArray(c.record) ? c.record : []);
+  for (const r of recs) {
+    if (r.type === "total" || r.type == null || r.name === "overall") { record = r.summary || r.displayValue || null; break; }
+  }
+  return {
+    id: String(t.id || c.id || ""), abbr: t.abbreviation || "?", name: t.displayName || t.name || "Unknown",
+    short: t.shortDisplayName || t.name || t.abbreviation || "?", logo,
+    color: t.color ? `#${t.color}` : "#444444", altColor: t.alternateColor ? `#${t.alternateColor}` : "#888888",
+    record, score: toInt(c.score, 0), homeAway: c.homeAway, timeouts: null, winner: !!c.winner,
+  };
+}
+function teamsFromDirectory(raw) {
+  const out = {};
+  for (const t of raw) if (t.abbreviation) out[t.abbreviation] = teamModel({ team: t });
+  return out;
+}
+function gameFromEvent(event) {
+  const comp = get(event, "competitions.0");
+  if (!comp) return null;
+  const comps = comp.competitors || [];
+  const home = comps.find((c) => c.homeAway === "home"), away = comps.find((c) => c.homeAway === "away");
+  if (!home || !away) return null;
+  const rawStatus = event.status || comp.status;
+  const [status, statusText] = statusOf(rawStatus);
+  const stat = rawStatus || {};
+  const broadcasts = get(comp, "broadcasts.0.names", []) || [];
+  return {
+    id: String(event.id), status, statusText, period: toInt(stat.period, 0), clock: stat.displayClock || "",
+    kickoff: event.date || comp.date, week: get(event, "week.number"), venue: get(comp, "venue.fullName"),
+    broadcast: broadcasts.length ? broadcasts.join(", ") : null, home: teamModel(home), away: teamModel(away), situation: null,
+  };
+}
+
+const toX = (game, abbr, y) => (abbr === game.away.abbr ? +y : abbr === game.home.abbr ? 100 - y : null);
+const xForOffense = (game, offId, yte) => (offId === game.away.id ? 100 - yte : offId === game.home.id ? +yte : null);
+const ALIASES = { WAS: "WSH", JAC: "JAX", LA: "LAR" };
+function parseSpot(game, ...texts) {
+  const abbrs = new Set([game.away.abbr, game.home.abbr]);
+  for (const text of texts) {
+    if (!text) continue;
+    for (const m of text.matchAll(/\b([A-Z]{2,4})\s+(\d{1,2})\b/g)) {
+      const a = ALIASES[m[1]] || m[1];
+      if (abbrs.has(a)) return toX(game, a, parseInt(m[2], 10));
+    }
+    if (/\bat\s+(?:the\s+)?50\b|\b50\s*yd/i.test(text)) return 50;
+  }
+  return null;
+}
+
+const NAME = "[A-Z]\\.(?:[A-Z]\\.)?\\s?[A-Za-z][A-Za-z'’\\-]*(?:\\s(?:Jr|Sr|II|III|IV)\\.?)?";
+const LEAD_PARENS = /^\s*(?:\([^)]*\)\s*)+/;
+const TRAIL_PARENS = /\(([^()]*)\)\s*\.?\s*(?:[A-Z][A-Za-z\-]+ was injured.*)?$/;
+function parsePlay(text, typeText = "") {
+  const roles = [];
+  if (!text) return roles;
+  const t = text.replace(LEAD_PARENS, "").trim();
+  const tl = (typeText || "").toLowerCase();
+  const add = (role, name) => {
+    if (name && !roles.some((r) => r.role === role && r.name === name)) roles.push({ role, name: name.trim() });
+  };
+  let m = t.match(new RegExp(`(?:^|\\.\\s+)(${NAME})\\s+(?:pass|sacked|scrambles|kneels|spiked)\\b`));
+  if (m) add("passer", m[1]);
+  if (/\bpass\b/.test(t)) {
+    m = t.match(new RegExp(`\\bpass\\b[^.]*?\\b(?:to|for)\\s+(${NAME})`));
+    if (m) add("target", m[1]);
+  }
+  m = t.match(new RegExp(`INTERCEPTED by\\s+(${NAME})`, "i"));
+  if (m) add("defender", m[1]);
+  if (tl.includes("rush") || t.includes("scramble")) {
+    m = t.match(new RegExp(`^(${NAME})\\s+`));
+    if (m && !roles.some((r) => r.role === "passer")) add("rusher", m[1]);
+  }
+  m = t.match(new RegExp(`^(${NAME})\\s+(?:punts|kicks|\\d+\\s+yard\\s+field\\s+goal|extra\\s+point)`));
+  if (m) add("kicker", m[1]);
+  m = t.match(new RegExp(`\\.\\s+(${NAME})\\s+(?:to|ran|returns|pushed|for)\\b`));
+  if (m && (tl.includes("punt") || tl.includes("kickoff"))) add("returner", m[1]);
+  const names = (s) => s.match(new RegExp(NAME, "g")) || [];
+  if (tl.includes("sack") || t.includes(" sacked ")) {
+    m = t.match(TRAIL_PARENS);
+    if (m) names(m[1]).forEach((n) => add("sacker", n));
+  } else {
+    m = t.match(TRAIL_PARENS);
+    if (m) names(m[1]).forEach((n) => add("tackler", n));
+  }
+  return roles;
+}
+function fumbleLost(text) {
+  const m = text.match(/FUMBLES.*?RECOVERED by\s+([A-Z]{2,4})-/);
+  if (!m) return false;
+  const f = text.match(/^\s*(?:\([^)]*\)\s*)?([A-Z]{2,4})-/);
+  return !f || f[1] !== m[1];
+}
+function playModel(play) {
+  const text = (play.text || play.shortText || "").trim();
+  const ptype = get(play, "type.text", "") || "";
+  const low = `${ptype} ${text}`.toLowerCase();
+  const scoring = !!play.scoringPlay || toInt(play.scoreValue, 0) > 0;
+  const turnover = !!play.isTurnover || low.includes("interception") ||
+    (low.includes("fumble") && low.includes("recovered by") && !low.includes("touchback") && fumbleLost(text));
+  return {
+    id: String(play.id || ""), text, type: ptype, period: toInt(get(play, "period.number"), 0),
+    clock: get(play, "clock.displayValue", "") || "", scoring, touchdown: scoring && low.includes("touchdown"), turnover,
+    roles: parsePlay(text, ptype), athleteIds: (play.athletesInvolved || []).filter((a) => a.id).map((a) => String(a.id)),
+  };
+}
+function modeOf(lp) {
+  if (!lp) return "normal";
+  const low = `${lp.type} ${lp.text}`.toLowerCase();
+  if (low.includes("kickoff") || low.includes("onside")) return "kickoff";
+  if (low.includes("punt")) return "punt";
+  if (low.includes("extra point") || low.includes("two-point") || low.includes("2-pt")) return "pat";
+  if (low.includes("field goal")) return "fg";
+  return "normal";
+}
+function allPlays(summary) {
+  let plays = [];
+  const drives = summary.drives || {};
+  const list = [...(drives.previous || []), ...(drives.current ? [drives.current] : [])];
+  for (const d of list) plays.push(...(d.plays || []));
+  if (!plays.length && Array.isArray(summary.plays)) plays = summary.plays.slice();
+  plays.sort((a, b) => toInt(a.sequenceNumber, 0) - toInt(b.sequenceNumber, 0));
+  return plays;
+}
+function currentDrive(summary) {
+  const drives = summary.drives || {};
+  if (drives.current) return drives.current;
+  const prev = drives.previous || [];
+  return prev.length ? prev[prev.length - 1] : null;
+}
+function boxPlayers(summary) {
+  const out = {};
+  for (const block of get(summary, "boxscore.players", []) || []) {
+    const teamId = String(get(block, "team.id", ""));
+    for (const cat of block.statistics || []) {
+      const keys = cat.keys || [];
+      for (const row of cat.athletes || []) {
+        const a = row.athlete || {};
+        const aid = String(a.id || "");
+        if (!aid) continue;
+        const rec = out[aid] || (out[aid] = {
+          name: a.displayName, jersey: a.jersey, headshot: get(a, "headshot.href"), teamId, cats: {},
+        });
+        const o = {};
+        keys.forEach((k, i) => { o[k] = (row.stats || [])[i]; });
+        rec.cats[cat.name] = o;
+      }
+    }
+  }
+  return out;
+}
+const ordinal = (n) => ({ 1: "1st", 2: "2nd", 3: "3rd", 4: "4th" }[n] || `${n}th`);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function buildSituation(game, sitRaw, summary) {
+  if (!ACTIVE.includes(game.status) && game.status !== "final") return null;
+  sitRaw = sitRaw || {};
+  const plays = summary ? allPlays(summary) : [];
+  const lpRaw = sitRaw.lastPlay || (plays.length ? plays[plays.length - 1] : null);
+  let lastPlay = lpRaw ? playModel(lpRaw) : null;
+  if (lastPlay && plays.length && !lastPlay.text) lastPlay = playModel(plays[plays.length - 1]);
+  const playForSpot = plays.length ? plays[plays.length - 1] : (lpRaw || {});
+
+  let possId = String(sitRaw.possession || get(sitRaw, "possessionTeam.id", "") || "") || null;
+  if (!possId) possId = String(get(playForSpot, "end.team.id", "") || "") || null;
+  const byId = { [game.home.id]: game.home, [game.away.id]: game.away };
+  const poss = byId[possId];
+
+  let down = toInt(sitRaw.down, null), distance = toInt(sitRaw.distance, null);
+  if (down == null) { down = toInt(get(playForSpot, "end.down"), null); distance = toInt(get(playForSpot, "end.distance"), null); }
+  if (!down || down < 1) down = null;
+  let ddText = sitRaw.downDistanceText || sitRaw.shortDownDistanceText;
+  const possText = sitRaw.possessionText;
+
+  let ballX = parseSpot(game, sitRaw.downDistanceText, possText, sitRaw.shortDownDistanceText);
+  if (ballX == null && playForSpot && Object.keys(playForSpot).length) {
+    const yte = get(playForSpot, "end.yardsToEndzone");
+    const endTeam = String(get(playForSpot, "end.team.id", "") || "") || possId;
+    if (yte != null) ballX = xForOffense(game, endTeam, toInt(yte, 0));
+  }
+  if (ballX == null && lastPlay) ballX = parseSpot(game, lastPlay.text);
+  ballX = ballX == null ? null : clamp(ballX, 0, 100);
+
+  const direction = poss ? (poss.id === game.away.id ? 1 : -1) : 0;
+  let yte = null;
+  if (ballX != null && direction) yte = direction === 1 ? 100 - ballX : ballX;
+  let toFirst = null, firstX = null, goalToGo = false;
+  if (down && distance && ballX != null && direction) {
+    goalToGo = yte != null && yte <= distance;
+    toFirst = goalToGo ? yte : distance;
+    firstX = clamp(ballX + direction * toFirst, 0, 100);
+    if (!ddText) ddText = `${ordinal(down)} & ${goalToGo ? "Goal" : distance}`;
+  }
+  game.home.timeouts = toInt(sitRaw.homeTimeouts, game.home.timeouts);
+  game.away.timeouts = toInt(sitRaw.awayTimeouts, game.away.timeouts);
+  const isRed = !!sitRaw.isRedZone || (yte != null && yte <= 20 && ACTIVE.includes(game.status));
+
+  const sit = {
+    possessionTeamId: poss ? poss.id : null, possessionAbbr: poss ? poss.abbr : null, down, distance,
+    downDistanceText: ddText, possessionText: possText, ballX, losX: ballX, firstDownX: firstX, direction,
+    yardsToFirst: toFirst, yardsToEndzone: yte, isRedZone: isRed, isGoalToGo: goalToGo, mode: modeOf(lastPlay),
+    drive: null, lastPlay,
+    recentPlays: plays.slice(-4).map((p) => ({ text: p.text, clock: get(p, "clock.displayValue", ""), period: get(p, "period.number") })),
+  };
+  const drive = summary ? currentDrive(summary) : null;
+  if (drive && ballX != null && poss) {
+    const dTeam = get(drive, "team.abbreviation");
+    if (dTeam === poss.abbr) {
+      const startN = toInt(get(drive, "start.yardLine"), null);
+      let startX = startN != null ? toX(game, dTeam, startN) : null;
+      if (startX == null) startX = parseSpot(game, get(drive, "start.text"));
+      if (startX != null) {
+        sit.drive = { teamId: poss.id, startX, endX: ballX, plays: toInt(drive.offensivePlays, null), yards: toInt(drive.yards, null), description: drive.description };
+      }
+    }
+  }
+  return sit;
+}
+
+function lastGameStats(gamelog) {
+  const names = gamelog.names || [];
+  const meta = gamelog.events || {};
+  let best = null;
+  for (const st of gamelog.seasonTypes || []) for (const cat of st.categories || []) for (const ev of cat.events || []) {
+    const eid = String(ev.eventId);
+    const stamp = get(meta, `${eid}.gameDate`, "") || "";
+    if (!best || stamp > best[0]) best = [stamp, eid, ev.stats || []];
+  }
+  if (!best || best[2].length !== names.length) return null;
+  const o = {};
+  names.forEach((n, i) => { o[n] = best[2][i]; });
+  return [o, best[1]];
+}
+function athleteBoxTables(summary, athleteId) {
+  const tables = [];
+  for (const block of get(summary, "boxscore.players", []) || []) for (const cat of block.statistics || []) for (const row of cat.athletes || []) {
+    if (String(get(row, "athlete.id", "")) === String(athleteId)) {
+      const name = cat.name || "";
+      const title = cat.displayName || name.replace(/(?<!^)(?=[A-Z])/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      tables.push({ title, labels: cat.labels || cat.keys || [], stats: row.stats || [] });
+    }
+  }
+  return tables;
+}
+function pickSplit(block) {
+  const splits = block.splits || [];
+  return splits.find((s) => (s.displayName || "").toLowerCase().includes("regular")) || splits[0];
+}
+function seasonTable(overview) {
+  const block = overview.statistics || {};
+  const labels = block.labels || [];
+  if (!labels.length || !(block.splits || []).length) return null;
+  const stats = pickSplit(block).stats || [];
+  if (stats.length !== labels.length) return null;
+  return { title: block.displayName || "Season", labels, stats };
+}
+function seasonStats(overview) {
+  const block = overview.statistics || {};
+  const names = block.names || [];
+  if (!names.length || !(block.splits || []).length) return null;
+  const stats = pickSplit(block).stats || [];
+  if (stats.length !== names.length) return null;
+  const o = {};
+  names.forEach((n, i) => { o[n] = stats[i]; });
+  return o;
+}
+
+// ====================================================================== bets
+const BSTATS = {
+  passYds: { label: "Passing yards", short: "Pass YDS", kind: "yards", prop: "8", cv: 0.30, box: ["passing", "passingYards"] },
+  passTd: { label: "Passing TDs", short: "Pass TD", kind: "count", prop: "10", box: ["passing", "passingTouchdowns"] },
+  rushYds: { label: "Rushing yards", short: "Rush YDS", kind: "yards", prop: "12", cv: 0.60, box: ["rushing", "rushingYards"] },
+  rushTd: { label: "Rushing TDs", short: "Rush TD", kind: "count", prop: null, box: ["rushing", "rushingTouchdowns"] },
+  recYds: { label: "Receiving yards", short: "Rec YDS", kind: "yards", prop: "13", cv: 0.70, box: ["receiving", "receivingYards"] },
+  rec: { label: "Receptions", short: "REC", kind: "count", prop: "14", box: ["receiving", "receptions"] },
+  recTd: { label: "Receiving TDs", short: "Rec TD", kind: "count", prop: null, box: ["receiving", "receivingTouchdowns"] },
+  totalTd: { label: "Total touchdowns", short: "TD", kind: "count", prop: null },
+  fg: { label: "Field goals made", short: "FG", kind: "count", prop: "24", box: ["kicking", "fieldGoalsMade/fieldGoalAttempts"] },
+  anyTd: { label: "Anytime touchdown", short: "Anytime TD", kind: "binary", prop: null },
+  firstTd: { label: "First touchdown", short: "First TD", kind: "binary", prop: null },
+};
+const PROP_TYPES = new Set(Object.values(BSTATS).map((s) => s.prop).filter(Boolean));
+
+function loadBets(raw) {
+  const warnings = [];
+  const entries = raw && Array.isArray(raw.bets) ? raw.bets : null;
+  if (!entries) return [[], raw && Object.keys(raw).length ? ["BETS needs a \"bets\" list."] : []];
+  const bets = [];
+  entries.forEach((b, i) => {
+    if (!b || typeof b !== "object") { warnings.push(`Bet #${i + 1}: must be an object.`); return; }
+    const name = String(b.name || `Bet ${i + 1}`);
+    const legs = [];
+    (b.legs || []).forEach((leg, j) => {
+      const where = `Bet '${name}' leg ${j + 1}`;
+      if (!leg || !(leg.player || leg.id)) { warnings.push(`${where}: needs a "player" (name) or "id".`); return; }
+      const spec = BSTATS[leg.stat];
+      if (!spec) { warnings.push(`${where}: unknown stat '${leg.stat}'. Known: ${Object.keys(BSTATS).join(", ")}.`); return; }
+      let target = null;
+      if (spec.kind !== "binary") {
+        target = parseFloat(leg.target);
+        if (!Number.isFinite(target)) { warnings.push(`${where}: '${leg.stat}' needs a numeric "target" (e.g. 250 for 250+).`); return; }
+        if (target <= 0) { warnings.push(`${where}: target must be above 0.`); return; }
+      }
+      legs.push({
+        id: `b${i}l${j}`,
+        entry: { name: String(leg.player || "").trim(), team: leg.team ? String(leg.team).trim().toUpperCase() : null, id: leg.id ? String(leg.id) : null },
+        stat: leg.stat, target,
+      });
+    });
+    if (!legs.length) { warnings.push(`Bet '${name}' has no valid legs and was skipped.`); return; }
+    bets.push({ id: `b${i}`, name, kind: legs.length === 1 ? "single" : "parlay", legs });
+  });
+  return [bets, warnings];
+}
+function clockSecs(c) {
+  const [m, s] = String(c || "0:00").split(":");
+  const v = parseInt(m, 10) * 60 + Math.trunc(parseFloat(s));
+  return Number.isFinite(v) ? v : 0;
+}
+function remainingFraction(game) {
+  if (game.status === "pre") return 1;
+  if (game.status === "final") return 0;
+  if (game.status === "halftime") return 0.5;
+  const period = game.period || 1;
+  if (period > 4) return 0.02;
+  return Math.max(0, ((4 - period) * 900 + clockSecs(game.clock)) / 3600);
+}
+function poissonAtLeast(need, mu) {
+  if (need <= 0) return 1;
+  if (mu <= 0) return 0;
+  let term = Math.exp(-mu), cdf = term;
+  for (let k = 1; k < need; k++) { term *= mu / k; cdf += term; }
+  return clamp(1 - cdf, 0, 1);
+}
+function erfc(x) {   // Numerical Recipes approximation, |error| < 1.2e-7
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+    t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+function estimate(stat, current, target, line, rem) {
+  if (current >= target) return 1;
+  if (rem <= 0) return 0;
+  if (line == null) return null;
+  const spec = BSTATS[stat];
+  const need = target - current, mu = Math.max(line, 0) * rem;
+  if (spec.kind === "count") return poissonAtLeast(Math.ceil(need), mu);
+  const sd = Math.max(spec.cv * Math.max(line, 1) * Math.sqrt(rem), 1e-6);
+  return clamp(0.5 * erfc((need - 0.5 - mu) / (sd * Math.SQRT2)), 0, 1);
+}
+const numOf = (v) => { const n = parseFloat(String(v).split("/")[0]); return Number.isFinite(n) ? n : null; };
+function statValue(stat, cats) {
+  if (cats == null) return null;
+  if (stat === "totalTd" || stat === "anyTd") return (statValue("rushTd", cats) || 0) + (statValue("recTd", cats) || 0);
+  const [cat, key] = BSTATS[stat].box;
+  return numOf((cats[cat] || {})[key]);
+}
+function firstTdScorerKey(summary) {
+  for (const raw of allPlays(summary || {})) {
+    const p = playModel(raw);
+    if (!p.touchdown) continue;
+    for (const r of p.roles) if (["target", "rusher", "returner"].includes(r.role)) return [true, keyOf(r.name)];
+    return [true, keyOf(p.text)];
+  }
+  return [false, ""];
+}
+function evalLeg(leg, player, game, box, summary, lines, firstTd) {
+  const spec = BSTATS[leg.stat];
+  const out = {
+    id: leg.id, stat: leg.stat, label: spec.label, short: spec.short, kind: spec.kind, target: leg.target,
+    player: (player && player.name) || leg.entry.name || "Unknown player", athleteId: player ? player.id : null,
+    team: (player && player.teamAbbr) || leg.entry.team, pos: player ? player.pos : null, headshot: player ? player.headshot : null,
+    gameKey: game ? game.id : null, gameStatus: game ? game.status : null,
+    current: null, progress: 0, status: "unavailable", line: null, prob: null,
+  };
+  if (!player || !game) return out;
+  const status = game.status, started = status !== "pre";
+  const rec = box[player.id];
+  const cats = rec ? rec.cats : (Object.keys(box).length && started ? {} : null);
+  const rem = remainingFraction(game);
+
+  if (spec.kind === "binary") {
+    let hit = cats != null && !!statValue("anyTd", cats);
+    if (leg.stat === "firstTd") {
+      const [happened, scorer] = firstTd || firstTdScorerKey(summary);
+      const mine = keyOf(abbrName(player.name));
+      hit = happened && !!mine && (scorer === mine || scorer.includes(mine));
+      if (happened && !hit) { out.status = "failed"; out.current = 0; return out; }
+    }
+    out.current = hit ? 1 : 0;
+    if (hit) { out.status = "achieved"; out.progress = 100; }
+    else if (status === "final") out.status = "failed";
+    else if (!started) out.status = "upcoming";
+    else if (cats == null) out.status = "unavailable";
+    else out.status = "live";
+    return out;
+  }
+
+  let cur = started ? statValue(leg.stat, cats) : null;
+  if (cur == null && started && cats && !Object.keys(cats).length) cur = 0;
+  if (!started) { out.status = "upcoming"; cur = 0; out.current = 0; }
+  else if (cur == null) { out.status = "unavailable"; return out; }
+  else {
+    out.current = cur;
+    out.status = cur >= leg.target ? "achieved" : status === "final" ? "failed" : "live";
+  }
+  out.progress = Math.round(Math.min(100, (cur / leg.target) * 100) * 10) / 10;
+  const line = spec.prop && lines && lines[player.id] ? lines[player.id][spec.prop] ?? null : null;
+  out.line = line;
+  out.prob = out.status === "failed" ? 0 : estimate(leg.stat, cur, leg.target, line, rem);
+  return out;
+}
+function summarizeBet(bet, legs) {
+  const n = legs.length;
+  const achieved = legs.filter((l) => l.status === "achieved").length;
+  const sts = new Set(legs.map((l) => l.status));
+  let status;
+  if (sts.has("failed")) status = "failed";
+  else if (achieved === n) status = "achieved";
+  else if ([...sts].every((s) => s === "upcoming")) status = "upcoming";
+  else if (sts.has("unavailable") && !sts.has("live") && !sts.has("achieved")) status = "unavailable";
+  else status = "live";
+  const known = legs.map((l) => l.prob).filter((p) => p != null);
+  const partial = known.length ? known.reduce((a, b) => a * b, 1) : null;
+  const r3 = (x) => (x == null ? null : Math.round(x * 1000) / 1000);
+  return {
+    id: bet.id, name: bet.name, kind: bet.kind, legs,
+    progress: n ? Math.round((legs.reduce((a, l) => a + l.progress, 0) / n) * 10) / 10 : 0,
+    achieved, total: n, status, prob: known.length === n ? r3(partial) : null, probPartial: r3(partial), probLegs: known.length,
+  };
+}
+
+// =================================================================== config
+const TEAM_ALIASES = { WAS: "WSH", JAC: "JAX", LA: "LAR", OAK: "LV", SD: "LAC", STL: "LAR" };
+function loadConfig(raw) {
+  const cfg = { liveSeconds: 15, idleSeconds: 300, teams: [], players: [], display: {}, alerts: {}, warnings: [] };
+  const warn = (m) => cfg.warnings.push(m);
+  raw = raw || {};
+  const num = (v, def, lo, hi, name) => {
+    if (v == null) return def;
+    const n = parseInt(v, 10);
+    if (!Number.isFinite(n)) { warn(`${name} must be a number; using ${def}.`); return def; }
+    if (n < lo || n > hi) warn(`${name} must be between ${lo} and ${hi}; using ${clamp(n, lo, hi)}.`);
+    return clamp(n, lo, hi);
+  };
+  const refresh = raw.refresh || {};
+  cfg.liveSeconds = num(refresh.liveSeconds, 15, 5, 300, "refresh.liveSeconds");
+  cfg.idleSeconds = num(refresh.idleSeconds, 300, 30, 3600, "refresh.idleSeconds");
+  if (!Array.isArray(raw.teams || [])) warn("'teams' must be a list of abbreviations like [\"KC\", \"PHI\"].");
+  for (const t of Array.isArray(raw.teams) ? raw.teams : []) {
+    if (typeof t !== "string" || !t.trim()) { warn(`Ignoring invalid team entry: ${JSON.stringify(t)}`); continue; }
+    let a = t.trim().toUpperCase(); a = TEAM_ALIASES[a] || a;
+    if (!cfg.teams.includes(a)) cfg.teams.push(a);
+  }
+  for (let p of Array.isArray(raw.players) ? raw.players : []) {
+    if (typeof p === "string") p = { name: p };
+    if (!p || !(p.name || p.id)) { warn(`Ignoring invalid player entry: ${JSON.stringify(p)}`); continue; }
+    let team = p.team;
+    if (typeof team === "string") { team = team.trim().toUpperCase(); team = TEAM_ALIASES[team] || team; }
+    let side = String(p.side || "mine").toLowerCase();
+    if (["opponent", "opp", "rival"].includes(side)) side = "opponent";
+    else if (["mine", "my", "me"].includes(side)) side = "mine";
+    else { warn(`Player '${p.name || p.id}': side must be "mine" or "opponent"; using "mine".`); side = "mine"; }
+    cfg.players.push({ name: String(p.name || "").trim(), team: team || null, id: p.id ? String(p.id) : null, side });
+  }
+  const disp = raw.display || {};
+  let cols = disp.gridColumns ?? "auto";
+  if (cols !== "auto" && !(Number.isInteger(cols) && cols >= 1 && cols <= 6)) { warn("display.gridColumns must be 1-6 or \"auto\"; using \"auto\"."); cols = "auto"; }
+  let theme = disp.theme || "dark";
+  if (!["dark", "light"].includes(theme)) { warn("display.theme must be \"dark\" or \"light\"; using \"dark\"."); theme = "dark"; }
+  let off = disp.offGameStats || "lastGame";
+  if (!["lastGame", "season"].includes(off)) { warn("display.offGameStats must be \"lastGame\" or \"season\"; using \"lastGame\"."); off = "lastGame"; }
+  const stats = {};
+  for (const [grp, ids] of Object.entries(disp.stats || {})) {
+    if (!(grp in GROUP_DEFAULTS) || !Array.isArray(ids)) { warn(`display.stats.${grp}: unknown position group.`); continue; }
+    const good = ids.filter((i) => i in STAT_CATALOG);
+    ids.filter((i) => !(i in STAT_CATALOG)).forEach((b) => warn(`display.stats.${grp}: unknown stat '${b}'.`));
+    if (good.length) stats[grp] = good;
+  }
+  cfg.display = { gridColumns: cols, theme, offGameStats: off, stats, tvMode: !!disp.tvMode, showFormation: disp.showFormation !== false };
+  const al = raw.alerts || {};
+  cfg.alerts = { touchdown: al.touchdown !== false, turnover: al.turnover !== false, sound: !!al.sound };
+  return cfg;
+}
+
+// =================================================================== service
+const cfg = loadConfig(window.CONFIG);
+const [betsCfg, betWarnings] = loadBets(window.BETS);
+let teams = {}, players = [], playerWarnings = [], betPlayers = {};
+let ctx = {};
+let fails = 0, anyActive = false, nextKick = null, prepared = false;
+let wake = null;
+const state = {
+  version: 0, loading: true, stale: false, lastError: null, lastSuccessAt: null, updatedAt: null, warnings: [],
+  config: { display: cfg.display, alerts: cfg.alerts, refresh: { liveSeconds: cfg.liveSeconds, idleSeconds: cfg.idleSeconds } },
+  week: null, cards: [], bets: [],
+};
+const warningsNow = () => [...cfg.warnings, ...betWarnings, ...playerWarnings];
+
+// ---- player resolution (names -> ESPN athletes), memoised in localStorage
+let memo = {};
+try { memo = JSON.parse(lsGet("nflt:ids") || "{}"); } catch { memo = {}; }
+function playerRecord(a, team) {
+  const pos = get(a, "position.abbreviation", "") || "";
+  const aid = String(a.id);
+  return {
+    id: aid, name: a.displayName || a.fullName || "Unknown", pos, group: positionGroup(pos), teamId: team.id,
+    teamAbbr: team.abbr, jersey: a.jersey,
+    headshot: get(a, "headshot.href") || `https://a.espncdn.com/i/headshots/nfl/players/full/${aid}.png`,
+  };
+}
+async function resolvePlayer(entry) {
+  const label = entry.name || `id ${entry.id}`;
+  const memoKey = `${normName(entry.name || "")}|${entry.team || ""}|${entry.id || ""}`;
+  if (memo[memoKey]) return [memo[memoKey], null];
+  const want = entry.team;
+  if (want && !teams[want]) return [null, `Player '${label}': unknown team '${want}'.`];
+  const order = (want ? [teams[want]] : []).concat(Object.entries(teams).filter(([a]) => a !== want).map(([, t]) => t));
+  const target = normName(entry.name || "");
+  async function scan(list) {
+    const names = new Map();
+    for (const team of list) {
+      for (const a of await E.roster(team.id)) {
+        if (entry.id && String(a.id) === entry.id) return [a, team, true];
+        const k = normName(a.displayName || a.fullName || "");
+        if (!names.has(k)) names.set(k, [a, team]);
+      }
+    }
+    if (names.has(target)) return [...names.get(target), true];
+    let best = null, bestScore = 0.88;
+    for (const k of names.keys()) { const s = similarity(target, k); if (s >= bestScore) { best = k; bestScore = s; } }
+    return best ? [...names.get(best), false] : null;
+  }
+  let found, note = null;
+  try {
+    found = want ? await scan(order.slice(0, 1)) : null;
+    if (!found) {
+      found = await scan(order);
+      if (found && want && found[1].abbr !== want) note = `Player '${label}' is on ${found[1].abbr}, not ${want}.`;
+    }
+  } catch (e) { return [null, `Player '${label}': couldn't look up rosters (${e.message}).`]; }
+  if (!found) return [null, `Player '${label}' not found${want ? ` on ${want}.` : "."}`];
+  const [athlete, team, exact] = found;
+  const rec = playerRecord(athlete, team);
+  if (!exact) note = `Player '${label}' matched to '${rec.name}' (closest name).`;
+  memo[memoKey] = rec;
+  lsSet("nflt:ids", JSON.stringify(memo));
+  return [rec, note];
+}
+
+async function prepare() {
+  if (!Object.keys(teams).length) teams = teamsFromDirectory(await E.teams());
+  if (prepared) return;
+  playerWarnings = [];
+  for (const a of cfg.teams) if (!teams[a]) playerWarnings.push(`Unknown team '${a}' (check the abbreviation).`);
+  players = [];
+  for (const entry of cfg.players) {
+    const [rec, note] = await resolvePlayer(entry);
+    if (note) playerWarnings.push(note);
+    if (rec) players.push({ ...rec, side: entry.side });
+  }
+  betPlayers = {};
+  for (const bet of betsCfg) for (const leg of bet.legs) {
+    const [rec, note] = await resolvePlayer(leg.entry);
+    if (note) playerWarnings.push(note);
+    else if (!rec) playerWarnings.push(`Bet '${bet.name}': couldn't find player '${leg.entry.name}'.`);
+    betPlayers[leg.id] = rec;
+    if (rec && !players.some((p) => p.id === rec.id)) players.push({ ...rec, betOnly: true });
+  }
+  prepared = true;
+}
+
+function parseIso(v) { const t = Date.parse(v); return Number.isFinite(t) ? t / 1000 : null; }
+function cardSort(a, b) {
+  const key = (c) => {
+    if (c.kind === "game") {
+      const o = { live: 0, halftime: 0, delayed: 0, pre: 1, final: 2 }[c.game.status];
+      return [o ?? 3, c.game.kickoff || ""];
+    }
+    return [4, c.key || ""];
+  };
+  const [x, y] = [key(a), key(b)];
+  return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0);
+}
+
+function involvement(player, lastPlay) {
+  const mine = keyOf(abbrName(player.name));
+  if (!mine) return null;
+  for (const r of lastPlay.roles || []) if (keyOf(r.name) === mine) return r.role;
+  if ((lastPlay.athleteIds || []).includes(player.id)) return "involved";
+  if (keyOf(lastPlay.text).includes(mine)) return "involved";
+  return null;
+}
+
+async function fillOffGame(line, p, ids, mode) {
+  try {
+    let vals, label;
+    if (mode === "season") { vals = seasonStats(await E.overview(p.id)); label = "Season"; }
+    else {
+      const got = lastGameStats(await E.gamelog(p.id));
+      vals = got ? got[0] : null; label = "Last game";
+      if (!vals) { vals = seasonStats(await E.overview(p.id)); label = "Season"; }
+    }
+    if (vals) {
+      line.stats = fromNamed(vals, ids);
+      line.source = label === "Season" ? "season" : "lastGame";
+      line.sourceLabel = label;
+    } else line.sourceLabel = "no stats on record";
+  } catch { line.sourceLabel = "stats unavailable"; }
+}
+async function playerLine(p, game, box, sit) {
+  const ids = statIdsFor(p.group, cfg.display.stats);
+  const line = {
+    athleteId: p.id, name: p.name, pos: p.pos, group: p.group, team: p.teamAbbr, jersey: p.jersey, headshot: p.headshot,
+    labels: statLabels(ids), stats: ids.map(() => "-"), source: "none", sourceLabel: "", inPlay: false, role: null, betOnly: !!p.betOnly,
+    side: p.side || null,
+  };
+  if (!ids.length) { line.sourceLabel = "no tracked stats for this position"; return line; }
+  const status = game ? game.status : "pre";
+  const rec = box[p.id];
+  if (rec && (ACTIVE.includes(status) || status === "final")) {
+    line.stats = fromBoxscore(rec.cats, ids);
+    line.source = "game";
+    line.sourceLabel = ACTIVE.includes(status) ? "Live" : "This game";
+    if (rec.headshot) line.headshot = rec.headshot;
+    if (rec.jersey) line.jersey = rec.jersey;
+  } else if (ACTIVE.includes(status)) { line.source = "game"; line.sourceLabel = "No stats yet"; }
+  else await fillOffGame(line, p, ids, cfg.display.offGameStats || "lastGame");
+  if (sit && sit.lastPlay && ACTIVE.includes(status)) {
+    const role = involvement(p, sit.lastPlay);
+    if (role) { line.inPlay = true; line.role = role; }
+  }
+  return line;
+}
+
+async function gameCard(event, followed) {
+  const game = gameFromEvent(event);
+  if (!game) return { key: `bad-${event.id}`, kind: "none", note: "Game data unavailable", players: [] };
+  const comp = get(event, "competitions.0", {});
+  let summary = null;
+  if (ACTIVE.includes(game.status) || game.status === "final") {
+    try { summary = await E.summary(game.id, game.status === "final"); } catch { /* keep going without it */ }
+  }
+  game.situation = buildSituation(game, comp.situation, summary);
+  game.followed = [game.away.abbr, game.home.abbr].filter((a) => followed.includes(a));
+  game.lineup = {};   // the depth-chart endpoint isn't reachable from a browser
+  const box = summary ? boxPlayers(summary) : {};
+  ctx[game.id] = [box, summary];
+  const lines = [];
+  for (const p of players) if ([game.home.abbr, game.away.abbr].includes(p.teamAbbr)) lines.push(await playerLine(p, game, box, game.situation));
+  return { key: game.id, kind: "game", game, players: lines, isLive: ACTIVE.includes(game.status) };
+}
+async function noGameCard(abbr, byeIds) {
+  const team = teams[abbr];
+  const lines = [];
+  for (const p of players) if (p.teamAbbr === abbr) lines.push(await playerLine(p, null, {}, null));
+  if (byeIds.has(team.id)) return { key: `bye-${abbr}`, kind: "bye", team, players: lines };
+  try {
+    const sched = await E.teamSchedule(team.id);
+    const upcoming = (sched.events || []).map(gameFromEvent).filter(Boolean);
+    const nxt = upcoming.find((x) => ACTIVE.includes(x.status) || x.status === "pre");
+    if (nxt) {
+      nxt.followed = [abbr]; nxt.note = nxt.week ? `Week ${nxt.week}` : null; nxt.lineup = {};
+      return { key: nxt.id, kind: "game", game: nxt, players: lines, isLive: false };
+    }
+    const last = upcoming[upcoming.length - 1];
+    if (last) { last.followed = [abbr]; last.lineup = {}; return { key: last.id, kind: "game", game: last, players: lines, isLive: false }; }
+  } catch { /* fall through */ }
+  return { key: `none-${abbr}`, kind: "none", team, note: "No game scheduled", players: lines };
+}
+
+async function buildBets(cards) {
+  for (const c of cards) c.betLegs = [];
+  const byTeam = {};
+  for (const c of cards) if (c.kind === "game") for (const s of ["home", "away"]) byTeam[c.game[s].abbr] = byTeam[c.game[s].abbr] || c;
+  const extras = {};
+  const wantLines = betsCfg.some((b) => b.legs.some((l) => BSTATS[l.stat].prop));
+  const out = [];
+  for (const bet of betsCfg) {
+    const legs = [];
+    for (const leg of bet.legs) {
+      const rec = betPlayers[leg.id];
+      const card = rec ? byTeam[rec.teamAbbr] : null;
+      const game = card ? card.game : null;
+      const [box, summary] = game ? ctx[game.id] || [{}, null] : [{}, null];
+      let lines = null, firstTd = null;
+      if (game) {
+        if (!extras[game.id]) {
+          const pl = wantLines && game.status !== "final" ? await E.propLines(game.id, PROP_TYPES, game.status !== "pre") : {};
+          extras[game.id] = [pl, firstTdScorerKey(summary)];
+        }
+        [lines, firstTd] = extras[game.id];
+      }
+      const res = evalLeg(leg, rec, game, box, summary, lines, firstTd);
+      legs.push(res);
+      if (card) card.betLegs.push({ ...res, betId: bet.id, betName: bet.name });
+    }
+    out.push(summarizeBet(bet, legs));
+  }
+  return out;
+}
+
+async function cycle() {
+  ctx = {};
+  await prepare();
+  const board = await E.scoreboard();
+  const events = {};
+  for (const e of board.events || []) events[String(e.id)] = e;
+  let bye = (get(board, "week.teamsOnBye", []) || []).map((t) => String(t.id));
+  if (!bye.length) bye = (get(board, "teamsOnBye", []) || []).map((t) => String(t.id));
+  const byeIds = new Set(bye);
+
+  const followed = cfg.teams.filter((a) => teams[a]);
+  for (const p of players) if (!followed.includes(p.teamAbbr)) followed.push(p.teamAbbr);
+  const byTeam = {};
+  for (const [eid, ev] of Object.entries(events)) for (const c of get(ev, "competitions.0.competitors", []) || []) byTeam[get(c, "team.abbreviation", "")] = eid;
+
+  const cards = [], seen = new Set();
+  let active = false, kick = null;
+  for (const abbr of followed) {
+    const eid = byTeam[abbr];
+    if (eid == null) { cards.push(await noGameCard(abbr, byeIds)); continue; }
+    if (seen.has(eid)) continue;
+    seen.add(eid);
+    const card = await gameCard(events[eid], followed);
+    cards.push(card);
+    const st = card.game && card.game.status;
+    if (ACTIVE.includes(st)) active = true;
+    else if (st === "pre") {
+      const ts = parseIso(card.game.kickoff);
+      if (ts != null) { const d = ts - Date.now() / 1000; kick = kick == null ? d : Math.min(kick, d); }
+    }
+  }
+  cards.sort(cardSort);
+  const bets = await buildBets(cards);
+  anyActive = active; nextKick = kick;
+  const now = Date.now() / 1000;
+  Object.assign(state, {
+    version: state.version + 1, loading: false, stale: false, lastError: null, lastSuccessAt: now, updatedAt: now,
+    warnings: warningsNow(), week: get(board, "week.number"), cards, bets, anyLive: active,
+  });
+}
+
+function nextWait() {
+  const live = cfg.liveSeconds;
+  if (fails) return Math.min(300, live * 2 ** Math.min(fails, 5));
+  if (anyActive) return live;
+  let wait = cfg.idleSeconds;
+  if (nextKick != null && nextKick < wait + 120) wait = Math.max(live, nextKick > 120 ? nextKick - 120 : live);
+  return wait;
+}
+async function run() {
+  for (;;) {
+    try { await cycle(); fails = 0; }
+    catch (e) {
+      fails++;
+      console.warn("poll failed", e);
+      Object.assign(state, { stale: true, lastError: String(e.message || e), loading: false, warnings: warningsNow(), version: state.version + 1 });
+    }
+    await Promise.race([sleep(nextWait() * 1000), new Promise((r) => { wake = r; })]);
+  }
+}
+
+async function playerDetail(athleteId, gameId) {
+  const out = { id: athleteId, bio: null, game: [], gameStatus: null, season: null, errors: [] };
+  const card = state.cards.find((c) => c.key === gameId && c.game);
+  const game = card ? card.game : null;
+  out.gameStatus = game ? game.status : null;
+  for (const team of game ? [game.home, game.away] : []) {
+    try {
+      for (const a of await E.roster(team.id)) if (String(a.id) === String(athleteId)) {
+        out.bio = {
+          name: a.displayName || a.fullName, pos: get(a, "position.abbreviation", "") || "", jersey: a.jersey, team: team.abbr,
+          teamName: team.name, teamColor: team.color,
+          headshot: get(a, "headshot.href") || `https://a.espncdn.com/i/headshots/nfl/players/full/${athleteId}.png`,
+          age: a.age, height: a.displayHeight, weight: a.displayWeight, experience: get(a, "experience.years"),
+        };
+      }
+    } catch (e) { out.errors.push(`roster: ${e.message}`); }
+  }
+  if (gameId && game && game.status !== "pre") {
+    try { out.game = athleteBoxTables(await E.summary(gameId, game.status === "final"), athleteId); }
+    catch (e) { out.errors.push(`game stats: ${e.message}`); }
+  }
+  try { out.season = seasonTable(await E.overview(athleteId)); } catch (e) { out.errors.push(`season stats: ${e.message}`); }
+  return out;
+}
+
+window.NFL_API = {
+  async state() { return state; },
+  player: playerDetail,
+  refresh() { if (wake) wake(); },
+};
+run();
+})();
+
+</script>
+<script>
+// NFL Tracker front end. Polls the local backend (never ESPN directly) and updates
+// a persistent DOM, so refreshes never flicker and CSS animations/transitions keep running.
+const { Field, abbrKey, fmtKickoff } = FieldMod;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+// The UI talks to its backend through `api`. With the Flask server that is HTTP; the standalone
+// HTML file defines window.NFL_API (a JavaScript backend that calls ESPN directly) before this runs.
+const api = window.NFL_API || {
+  async state() {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  },
+  async player(id, game) {
+    const r = await fetch(`/api/player/${encodeURIComponent(id)}?game=${encodeURIComponent(game)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  },
+  refresh() { fetch("/api/refresh", { method: "POST" }).catch(() => {}); },
+};
+
+const views = new Map();      // card key -> CardView
+let lastVersion = -1;
+let state = null;
+let netFail = 0;
+let configTheme = "dark";
+let soundOn = store.get("sound") === "1";
+let overlayOn = store.get("overlay") !== "0";                       // my players vs. opponents colour code
+let focusKey = (location.hash.match(/focus=([^&]+)/) || [])[1] || null;   // card shown full-screen
+if (focusKey) focusKey = decodeURIComponent(focusKey);
+let pendingPlayer = (location.hash.match(/player=([^&]+)/) || [])[1] || null;
+let betsOn = new URLSearchParams(location.search).get("bets") === "1" || store.get("bets") === "1";                                // highlight the games/players in my bets
+let fieldsOn = new URLSearchParams(location.search).get("fields") === "0" ? false : store.get("fields") !== "0";                              // show the field graphics on game cards
+const parsePage = () => (/(^#|&)bets(&|$)/.test(location.hash) ? "bets" : "games");
+let page = parsePage();                                                  // "games" | "bets" (dedicated bet page, #bets)
+let tvOn = new URLSearchParams(location.search).get("tv") === "1" || store.get("tv") === "1";
+
+// ------------------------------------------------------------------ polling
+async function poll() {
+  try {
+    const s = await api.state();
+    netFail = 0;
+    state = s;
+    if (s.version !== lastVersion) { lastVersion = s.version; render(s); }
+    else paintChrome(s);
+  } catch (e) {
+    netFail++;
+    paintChrome(state, true);
+  }
+  setTimeout(poll, state?.anyLive && !netFail ? 2000 : netFail ? 5000 : 6000);
+}
+
+// ------------------------------------------------------------------- chrome
+function applyTheme() {
+  const t = store.get("theme") || configTheme;
+  document.documentElement.dataset.theme = t;
+}
+function applyTv() { document.body.classList.toggle("tv", tvOn); }
+
+function paintChrome(s, offline = false) {
+  const staleEl = $("stale");
+  const stale = offline || s?.stale;
+  staleEl.classList.toggle("hidden", !stale);
+  if (stale) {
+    const last = s?.lastSuccessAt ? new Date(s.lastSuccessAt * 1000).toLocaleTimeString() : "never";
+    staleEl.textContent = offline ? `OFFLINE · last data ${last}` : `STALE · last update ${last}`;
+    staleEl.title = offline ? "Can't reach the local server" : (s?.lastError || "ESPN is unreachable; retrying with backoff");
+  }
+  for (const v of views.values()) v.root.classList.toggle("is-stale", !!stale);
+  if (s?.updatedAt) $("updated").textContent = `Updated ${new Date(s.updatedAt * 1000).toLocaleTimeString()}`;
+}
+
+function render(s) {
+  configTheme = s.config?.display?.theme || "dark";
+  applyTheme();
+  if (store.get("tv") === null && s.config?.display?.tvMode) tvOn = true;
+  applyTv();
+  $("week").textContent = s.week ? `· Week ${s.week}` : "";
+  const live = s.cards.filter((c) => c.isLive).length;
+  $("livecount").textContent = `${live} LIVE`;
+  $("livecount").classList.toggle("hidden", !live);
+  $("btn-sound").textContent = soundOn ? "\u{1F50A}" : "\u{1F507}";
+
+  // config / lookup warnings (CFG-3): shown, but everything valid still renders
+  const w = $("warnings");
+  if (s.warnings?.length) {
+    w.innerHTML = `<b>Config warnings</b><ul>${s.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    w.classList.remove("hidden");
+  } else w.classList.add("hidden");
+
+  paintBets(s);
+  paintBetPage(s);
+  layoutGrid(s);
+  paintChrome(s);
+  if (pendingPlayer && focusKey && s.cards.some((c) => c.key === focusKey)) {   // deep link: #focus=<game>&player=<id>
+    openPlayer(pendingPlayer, focusKey);
+    pendingPlayer = null;
+  }
+}
+
+function layoutGrid(s) {
+  const grid = $("grid");
+  const empty = $("empty");
+  const n = s.cards.length;
+  empty.classList.toggle("hidden", n > 0);
+  if (!n) {
+    empty.textContent = s.loading ? "Loading games…"
+      : "Nothing to show yet. Add teams or players to config.json.";
+  }
+
+  // focus mode: one game fills the screen (the card keeps its DOM, so live updates carry on)
+  if (focusKey && n > 0 && !s.cards.some((c) => c.key === focusKey && c.kind === "game")) {
+    focusKey = null;   // that game is gone (e.g. next week): fall back to the grid
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  document.body.classList.toggle("focus", !!focusKey);
+  document.body.classList.toggle("page-bets", page === "bets");
+  document.body.classList.toggle("nofield", !fieldsOn);
+
+  // grid sizing: 1-8 cards fit without scrolling (GRID-3)
+  const want = s.config?.display?.gridColumns;
+  const cols = focusKey ? 1
+    : Math.max(1, Math.min(typeof want === "number" ? want : autoCols(n, grid.clientWidth, grid.clientHeight, fieldsOn ? 2.1 : 1.0), Math.max(n, 1)));
+  const rows = focusKey ? 1 : Math.max(1, Math.ceil(n / cols));
+  grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  // with the fields hidden, cards only need their content's height
+  grid.style.gridTemplateRows = fieldsOn || focusKey ? `repeat(${rows}, minmax(0, 1fr))` : "none";
+
+  const keep = new Set();
+  const base = { alerts: s.config?.alerts || {}, stale: !!s.stale, overlay: overlayOn, bets: betsOn, fields: fieldsOn };
+  s.cards.forEach((card, i) => {
+    keep.add(card.key);
+    let v = views.get(card.key);
+    if (!v) { v = new CardView(card.key); views.set(card.key, v); }
+    // a lone card on the last row stretches across it instead of leaving a hole
+    v.root.style.gridColumn = !focusKey && cols > 1 && n % cols === 1 && i === n - 1 ? "1 / -1" : "";
+    v.root.classList.toggle("hidden", !!focusKey && card.key !== focusKey);
+    v.update(card, { ...base, focused: card.key === focusKey });
+    if (grid.children[i] !== v.root) grid.insertBefore(v.root, grid.children[i] || null);
+  });
+  for (const [k, v] of views) if (!keep.has(k)) { v.destroy(); views.delete(k); }
+}
+
+/** Pick the column count whose cards come closest to a good aspect ratio for the field. */
+function autoCols(n, W, H, target = 2.1) {
+  if (n <= 1 || !W || !H) return 1;
+  let best = 1, bestScore = Infinity;
+  for (let c = 1; c <= Math.min(n, 6); c++) {
+    const r = Math.ceil(n / c);
+    const aspect = (W / c) / (H / r);
+    const lone = n % c === 1 && c > 1 ? 0 : 0;       // a lone last card is stretched, so it costs nothing
+    const empty = n % c === 0 || n % c === 1 ? 0 : (c - (n % c));
+    const score = Math.abs(Math.log(aspect / target)) + empty * 0.3 + lone;
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- card view
+class CardView {
+  constructor(key) {
+    this.key = key;
+    this.prevStats = new Map();   // "athleteId:i" -> value
+    this.prevPlayId = null;
+    this.prevScore = null;
+    this.rows = new Map();
+    this.chips = new Map();       // bet leg id -> header chip
+    this.lastImg = new Map();
+    const r = (this.root = document.createElement("section"));
+    r.className = "card";
+    r.innerHTML = `<div class="inner">
+      <div class="head">
+        <div class="score">
+          ${teamHtml("away")}
+          <div class="mid"><div class="status"></div><div class="sub"></div><div class="sub sub2"></div></div>
+          ${teamHtml("home")}
+        </div>
+        <div class="betbar"></div>
+      </div>
+      <span class="bet-tag">BET</span>
+      <div class="situation"><span class="dd"></span><span class="tags"></span><span class="lastplay"></span></div>
+      <div class="fieldwrap"></div>
+      <div class="players"></div>
+      <div class="lineup"></div>
+      <div class="recent"></div>
+      <div class="byebody hidden"><img alt=""><div class="big"></div><div class="muted note"></div></div></div>
+      <button class="focus-close" title="Back to all games (Esc)">✕ All games</button>`;
+    const q = (s) => r.querySelector(s);
+    this.el = {
+      score: q(".score"), mid: q(".mid"), status: q(".status"), sub: q(".sub"), sub2: q(".sub2"),
+      sit: q(".situation"), dd: q(".dd"), tags: q(".tags"), last: q(".lastplay"),
+      field: q(".fieldwrap"), players: q(".players"), bye: q(".byebody"), recent: q(".recent"),
+      lineup: q(".lineup"), close: q(".focus-close"), betbar: q(".betbar"),
+      away: q(".team.away"), home: q(".team.home"),
+    };
+    this.field = new Field(this.el.field, {
+      onPlayer: (slot, cls) => openPlayer(slot.id, this.key, { name: slot.name, pos: slot.pos, cls }),
+    });
+    this.focused = false;
+    // click a name in the "on the field" list to open the same popup
+    this.el.lineup.addEventListener("click", (e) => {
+      const row = e.target.closest(".lu[data-id]");
+      if (row && this.focused) openPlayer(row.dataset.id, this.key, { name: row.dataset.name, pos: row.dataset.pos, cls: row.dataset.cls });
+    });
+    // click a field to focus on that game
+    this.el.field.title = "Click to focus on this game";
+    this.el.field.addEventListener("click", () => { if (!this.focused) setFocus(this.key); });
+    this.el.close.addEventListener("click", () => setFocus(null));
+  }
+
+  destroy() { this.root.remove(); }
+
+  update(card, ctx) {
+    const isGame = card.kind === "game";
+    this.root.classList.toggle("is-live", !!card.isLive);
+    this.root.classList.toggle("is-stale", ctx.stale);
+    for (const k of ["score", "sit", "field", "players", "recent"]) this.el[k].classList.toggle("hidden", !isGame);
+    this.el.bye.classList.toggle("hidden", isGame);
+
+    if (!isGame) return this.updateBye(card);
+    const showField = !!(ctx.fields || ctx.focused);   // fields can be hidden everywhere except in focus view
+    this.el.field.classList.toggle("hidden", !showField);
+    this.root.classList.toggle("nofield", !showField);
+    const game = card.game;
+    const sit = game.situation;
+    const active = ["live", "halftime", "delayed"].includes(game.status);
+
+    this.paintTeam(this.el.away, game.away, game, sit, active);
+    this.paintTeam(this.el.home, game.home, game, sit, active);
+
+    // status column (SCORE-2)
+    this.el.status.textContent = game.status === "pre" ? fmtKickoff(game.kickoff) : game.statusText;
+    this.el.status.classList.toggle("live", game.status === "live");
+    this.el.sub.textContent = game.status === "pre" ? (game.note || game.venue || "") : (game.status === "final" ? "" : game.venue || "");
+    this.el.sub2.textContent = game.broadcast ? `\u{1F4FA} ${game.broadcast}` : "";
+
+    // situation bar (SCORE-3/4/5)
+    const dd = sit?.downDistanceText && game.status === "live" ? sit.downDistanceText : "";
+    this.el.dd.textContent = dd;
+    let tags = "";
+    if (sit?.isGoalToGo && game.status === "live") tags += `<span class="tag gl">GOAL TO GO</span>`;
+    if (sit?.isRedZone && game.status === "live") tags += `<span class="tag rz">RED ZONE</span>`;
+    if (this.el.tags.innerHTML !== tags) this.el.tags.innerHTML = tags;
+    const lp = sit?.lastPlay?.text;
+    this.el.last.textContent = lp || (game.status === "pre" ? "" : "");
+    this.el.last.title = lp || "";
+
+    // recent plays fill spare room on tall cards (hidden by CSS when space is tight)
+    const recent = (sit?.recentPlays || []).filter((p) => p.text).slice(-3).reverse();
+    const rhtml = recent.map((p) => `<div class="rp"><b>${p.period ? "Q" + p.period : ""} ${esc(p.clock)}</b> ${esc(p.text)}</div>`).join("");
+    if (this.el.recent.innerHTML !== rhtml) this.el.recent.innerHTML = rhtml;
+
+    this.focused = !!ctx.focused;
+    this.root.classList.toggle("focused", this.focused);
+    this.el.field.title = this.focused ? "" : "Click to focus on this game";
+
+    // bet tracking: this game's legs show in the header; in bet mode the field highlights exactly those players
+    const legs = card.betLegs || [];
+    const betView = ctx.bets && legs.length > 0;
+    this.root.classList.toggle("bet-on", betView);
+    this.root.classList.toggle("bet-off", ctx.bets && legs.length === 0);
+    syncChips(this.el.betbar, this.chips, legs, false);
+    // who gets a colour: my players (green), my fantasy opponent's (red), players in a bet (purple)
+    const tagMap = new Map(), names = [];
+    for (const p of card.players) {
+      if (p.betOnly) continue;
+      tagMap.set(String(p.athleteId), { side: p.side === "opponent" ? "opp" : "mine", bet: false, name: p.name, pos: p.pos, team: p.team });
+      names.push(p.name);
+    }
+    for (const l of legs) {
+      if (!l.athleteId) continue;
+      const id = String(l.athleteId);
+      tagMap.set(id, { side: tagMap.get(id)?.side || null, bet: true, name: l.player, pos: l.pos, team: l.team });
+      names.push(l.player);
+    }
+    if (showField) this.field.update(game, {
+      tags: tagMap,
+      followedKeys: new Set(names.map((n) => abbrKey(n))),
+      overlay: ctx.overlay,
+      focus: this.focused,
+    });
+    this.renderLineup(this.field.view, game);
+    this.legsByPlayer = new Map();
+    for (const l of legs) {
+      if (!l.athleteId) continue;
+      const k = String(l.athleteId);
+      if (!this.legsByPlayer.has(k)) this.legsByPlayer.set(k, []);
+      this.legsByPlayer.get(k).push(l);
+    }
+    this.betMode = ctx.bets;
+    this.updatePlayers(card.players);
+    this.maybeAlert(game, sit, ctx);
+  }
+
+  /** "On the field" list shown in focus mode: the projected 11 per side, colour-coded like the field. */
+  renderLineup(view, game) {
+    if (!this.focused) { if (this.el.lineup.innerHTML) this.el.lineup.innerHTML = ""; return; }
+    const unit = (title, list) => `<div class="lu-col"><h4>${esc(title)}</h4>${list.map((p) =>
+      `<div class="lu ${p.cls || ""}" data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-pos="${esc(p.pos)}" data-cls="${esc(p.cls || "")}" title="Click for stats"><i class="dot"></i><span class="pos">${esc(p.pos)}</span><span class="who">${esc(p.name || "—")}</span></div>`).join("")}</div>`;
+    let html;
+    if (view.offTeam) {
+      const key = `<div class="lu-key"><span class="lu mine"><i class="dot"></i>my players</span><span class="lu rival"><i class="dot"></i>rival</span><span class="lu bet"><i class="dot"></i>in a bet</span><span class="lu opp"><i class="dot"></i>matchups</span></div>`;
+      html = key + unit(`${view.offTeam.abbr} offense`, view.off) + unit(`${view.defTeam.abbr} defense`, view.def)
+        + `<div class="lu-note">Projected from the depth chart (minus anyone ruled out). ESPN doesn’t publish who is actually on the field.</div>`;
+    } else {
+      html = `<div class="lu-note">The on-field lineup appears while a play is live.</div>`;
+    }
+    if (this.el.lineup.innerHTML !== html) this.el.lineup.innerHTML = html;
+  }
+
+  paintTeam(node, team, game, sit, active) {
+    const set = (sel, v) => { const e = node.querySelector(sel); if (e.textContent !== String(v)) e.textContent = v; };
+    set(".ab", team.abbr);
+    set(".rec", team.record || "");
+    const pts = node.querySelector(".pts");
+    pts.textContent = game.status === "pre" ? "–" : team.score;
+    const img = node.querySelector("img");
+    if (team.logo && img.getAttribute("src") !== team.logo) { img.src = team.logo; img.alt = team.name; }
+    img.title = team.name;
+    node.classList.toggle("has-ball", active && sit?.possessionTeamId === team.id);
+    node.classList.toggle("loser", game.status === "final" && !team.winner && game.home.score !== game.away.score);
+    const tos = node.querySelector(".tos");
+    if (active && team.timeouts != null) {
+      const html = [0, 1, 2].map((i) => `<i class="${i < team.timeouts ? "" : "used"}"></i>`).join("");
+      if (tos.innerHTML !== html) tos.innerHTML = html;
+      tos.title = `${team.timeouts} timeouts left`;
+    } else tos.innerHTML = "";
+  }
+
+  updateBye(card) {
+    const team = card.team || {};
+    const img = this.el.bye.querySelector("img");
+    if (team.logo && img.getAttribute("src") !== team.logo) img.src = team.logo;
+    this.el.bye.querySelector(".big").textContent = card.kind === "bye" ? "BYE" : "NO GAME";
+    this.el.bye.querySelector(".note").textContent = `${team.name || ""}${card.note ? " · " + card.note : ""}`;
+    // followed players on a bye still show their last/season line (PLY-5)
+    this.el.players.classList.toggle("hidden", !card.players.length);
+    if (card.players.length) this.updatePlayers(card.players);
+  }
+
+  // ----------------------------------------------------------- player stats
+  updatePlayers(players) {
+    const seen = new Set();
+    players.forEach((p, idx) => {
+      seen.add(p.athleteId);
+      let row = this.rows.get(p.athleteId);
+      if (!row) { row = this.makeRow(p); this.rows.set(p.athleteId, row); }
+      if (this.el.players.children[idx] !== row.root) this.el.players.insertBefore(row.root, this.el.players.children[idx] || null);
+
+      const role = p.inPlay ? ` · <span class="role">${esc(roleLabel(p.role))}</span>` : "";
+      row.root.classList.toggle("in-play", p.inPlay);        // PLY-3
+      const pl = this.legsByPlayer?.get(String(p.athleteId)) || [];
+      row.root.classList.toggle("side-mine", !p.betOnly && p.side !== "opponent");
+      row.root.classList.toggle("side-opp", !p.betOnly && p.side === "opponent");
+      row.root.classList.toggle("bet-hit", pl.length > 0);
+      row.root.classList.toggle("bet-miss", !!this.betMode && pl.length === 0);
+      row.name.textContent = p.name;
+      const meta = `${p.pos}${p.jersey ? " #" + p.jersey : ""} · ${p.team}${p.sourceLabel ? " · " + p.sourceLabel : ""}`;
+      const tg = (p.betOnly ? "" : p.side === "opponent" ? ` <span class="tg rival">RIVAL</span>` : ` <span class="tg mine">MINE</span>`)
+        + (pl.length ? ` <span class="tg bet">BET</span>` : "");
+      const html = esc(meta) + tg + role;
+      if (row.meta.innerHTML !== html) row.meta.innerHTML = html;
+      if (p.headshot && row.img.getAttribute("src") !== p.headshot) row.img.src = p.headshot;
+
+      if (row.stats.children.length !== p.labels.length) {
+        row.stats.innerHTML = p.labels.map(() => `<div class="stat"><div class="v"></div><div class="l"></div></div>`).join("");
+      }
+      p.labels.forEach((label, i) => {
+        const cell = row.stats.children[i];
+        cell.querySelector(".l").textContent = label;
+        const v = cell.querySelector(".v");
+        const val = p.stats[i];
+        const k = `${p.athleteId}:${p.source}:${i}`;
+        const prev = this.prevStats.get(k);
+        v.textContent = val;
+        // PLY-4: flash when a live stat changes (after the first paint, never on source switches)
+        if (p.source === "game" && prev !== undefined && prev !== val && val !== "-") {
+          cell.classList.remove("flash"); void cell.offsetWidth; cell.classList.add("flash");
+        }
+        this.prevStats.set(k, val);
+      });
+    });
+    for (const [id, row] of this.rows) if (!seen.has(id)) { row.root.remove(); this.rows.delete(id); }
+  }
+
+  makeRow(p) {
+    const root = document.createElement("div");
+    root.className = "player";
+    root.innerHTML = `<img alt="" loading="lazy"><div class="who"><div class="nm"></div><div class="meta"></div></div><div class="stats"></div>`;
+    const img = root.querySelector("img");
+    img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+    img.addEventListener("load", () => { img.style.visibility = "visible"; });
+    return { root, img, name: root.querySelector(".nm"), meta: root.querySelector(".meta"), stats: root.querySelector(".stats") };
+  }
+
+  // ------------------------------------------------------- TD/turnover alerts
+  maybeAlert(game, sit, ctx) {
+    const lp = sit?.lastPlay;
+    const score = [game.away.score, game.home.score];
+    const first = this.prevPlayId === null && this.prevScore === null;
+    if (lp && lp.id && lp.id !== this.prevPlayId && !first) {
+      if (lp.touchdown && ctx.alerts.touchdown) {
+        const scorer = score[0] > this.prevScore?.[0] ? game.away : score[1] > this.prevScore?.[1] ? game.home : null;
+        this.banner("td", "TOUCHDOWN", scorer ? scorer.name : "", [660, 880, 1100]);
+      } else if (lp.turnover && ctx.alerts.turnover) {
+        this.banner("to", "TURNOVER", lp.text, [330, 260]);
+      }
+    }
+    this.prevPlayId = lp?.id ?? this.prevPlayId ?? "";
+    this.prevScore = score;
+  }
+
+  banner(kind, text, sub, tones) {
+    const b = document.createElement("div");
+    b.className = `banner ${kind}`;
+    b.innerHTML = `${esc(text)}<small>${esc(sub || "")}</small>`;
+    this.root.appendChild(b);
+    setTimeout(() => b.remove(), 5200);
+    if (soundOn) beep(tones);
+  }
+}
+
+function teamHtml(side) {
+  return `<div class="team ${side}"><img alt=""><div class="names"><div class="abbr"><span class="poss" title="Possession"></span><span class="ab"></span></div><div class="rec"></div><div class="tos"></div></div><div class="pts"></div></div>`;
+}
+
+const ROLES = { passer: "Passing", target: "Target", rusher: "Rushing", tackler: "Tackle", sacker: "Sack", defender: "Defending", involved: "In play", kicker: "Kicking", returner: "Return" };
+const roleLabel = (r) => ROLES[r] || "In play";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// --------------------------------------------------------------- sound alerts
+let audio = null;
+function beep(freqs) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = f; o.type = "triangle";
+      const t = audio.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + 0.16);
+    });
+  } catch { /* audio not available */ }
+}
+
+// ------------------------------------------------------------------- controls
+function refreshNow() { api.refresh(); setTimeout(poll, 1200); }
+function toggleTheme() {
+  const cur = document.documentElement.dataset.theme;
+  store.set("theme", cur === "dark" ? "light" : "dark"); applyTheme();
+}
+function toggleTv() { tvOn = !tvOn; store.set("tv", tvOn ? "1" : "0"); applyTv(); }
+function toggleSound() { soundOn = !soundOn; store.set("sound", soundOn ? "1" : "0"); $("btn-sound").textContent = soundOn ? "\u{1F50A}" : "\u{1F507}"; if (soundOn) beep([880]); }
+
+// ------------------------------------------------------------- bet tracking
+const STATUS_WORD = { upcoming: "Upcoming", live: "Live", achieved: "✔ Hit", failed: "✘ Missed", unavailable: "No data" };
+const pct = (p) => `${Math.round(p * 100)}%`;
+function shortName(n) {
+  const parts = String(n || "").split(" ").filter((x) => !/^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(x));
+  return parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(" ")}` : parts[0] || "?";
+}
+function chance(leg) {
+  if (leg.status === "achieved") return "✔";
+  if (leg.status === "failed") return "0%";
+  return leg.prob == null ? "–" : `≈${pct(leg.prob)}`;
+}
+function legTitle(leg) {
+  const goal = leg.kind === "binary" ? leg.label : `${leg.label} ${leg.target}+`;
+  const now = leg.kind === "binary" ? STATUS_WORD[leg.status] : `now ${leg.current ?? "?"}`;
+  let est = "no ESPN expected line for this stat, so no estimate";
+  if (leg.status === "achieved") est = "goal reached";
+  else if (leg.status === "failed") est = "goal missed";
+  else if (leg.prob != null) est = `estimated chance ≈${pct(leg.prob)} (from ESPN's expected line ${leg.line} and the time left; a model, not a guarantee)`;
+  return `${leg.player} · ${goal} · ${now} · ${est}`;
+}
+
+/** One leg as a progress bar: created once, then updated in place so the bar animates. */
+function makeChip() {
+  const el = document.createElement("div");
+  el.className = "chip";
+  el.innerHTML = `<i class="fill"></i><span class="who"></span><span class="what"></span><span class="val"></span><span class="pr"></span>`;
+  el._q = { fill: el.querySelector(".fill"), who: el.querySelector(".who"), what: el.querySelector(".what"), val: el.querySelector(".val"), pr: el.querySelector(".pr") };
+  return el;
+}
+function paintChip(el, leg, compact) {
+  const q = el._q;
+  const wasFlash = el.classList.contains("flash");
+  el.className = `chip st-${leg.status}${wasFlash ? " flash" : ""}`;
+  const binary = leg.kind === "binary";
+  q.who.textContent = compact ? "" : shortName(leg.player);
+  q.who.classList.toggle("hidden", compact);
+  q.what.textContent = binary ? leg.short : `${leg.short} ${leg.target}+`;
+  const val = binary ? STATUS_WORD[leg.status] : leg.status === "upcoming" ? `0/${leg.target}` : `${leg.current ?? "–"}/${leg.target}`;
+  if (q.val.textContent !== val) {
+    if (el._seen && leg.status !== "upcoming") { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+    q.val.textContent = val;
+  }
+  el._seen = true;
+  q.fill.style.width = `${leg.status === "achieved" ? 100 : leg.progress || 0}%`;
+  q.pr.textContent = chance(leg);
+  el.title = legTitle(leg);
+}
+function syncChips(container, map, legs, compact) {
+  const seen = new Set();
+  legs.forEach((leg, i) => {
+    seen.add(leg.id);
+    let el = map.get(leg.id);
+    if (!el) { el = makeChip(); map.set(leg.id, el); }
+    paintChip(el, leg, compact);
+    if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
+  });
+  for (const [id, el] of map) if (!seen.has(id)) { el.remove(); map.delete(id); }
+}
+
+const betViews = new Map();   // bet id -> panel elements
+function paintBets(s) {
+  const bets = s.bets || [];
+  const on = betsOn && bets.length > 0;
+  $("btn-bets").classList.toggle("hidden", !bets.length || page === "bets");
+  $("btn-bets").classList.toggle("on", on);
+  $("btn-betpage").classList.toggle("hidden", !bets.length && page !== "bets");
+  $("btn-betpage").classList.toggle("on", page === "bets");
+  $("btn-betpage").innerHTML = page === "bets" ? "&#127944; Games" : "&#127919; Bets";
+  document.body.classList.toggle("bets-on", on);
+  const panel = $("bets");
+  panel.classList.toggle("hidden", !on || page === "bets");
+  const keep = new Set();
+  bets.forEach((b, i) => {
+    keep.add(b.id);
+    let v = betViews.get(b.id);
+    if (!v) {
+      const root = document.createElement("div");
+      root.innerHTML = `<div class="bh"><span class="bn"></span><span class="bk"></span><span class="bs"></span></div><div class="bar"><i></i></div><div class="bm"></div><div class="chips"></div>`;
+      v = { root, name: root.querySelector(".bn"), kind: root.querySelector(".bk"), status: root.querySelector(".bs"),
+        fill: root.querySelector(".bar > i"), meta: root.querySelector(".bm"), chips: root.querySelector(".chips"), map: new Map() };
+      betViews.set(b.id, v);
+    }
+    v.root.className = `bet st-${b.status}`;
+    v.name.textContent = b.name;
+    v.kind.textContent = b.kind === "single" ? "single" : `parlay · ${b.total} legs`;
+    v.status.textContent = b.status === "achieved" ? (b.kind === "single" ? "HIT" : "PARLAY HIT") : b.status.toUpperCase();
+    v.fill.style.width = `${b.status === "achieved" ? 100 : b.progress}%`;
+    let est = "no ESPN line to estimate from";
+    if (b.prob != null) est = `≈${pct(b.prob)}`;
+    else if (b.probPartial != null) est = `≈${pct(b.probPartial)} <span title="Legs without an ESPN line (e.g. touchdown scorers) are left out of this estimate">(${b.probLegs}/${b.total} legs)</span>`;
+    if (b.status === "achieved") est = "✔";
+    else if (b.status === "failed") est = "0%";
+    const html = `<span>Progress <b>${b.progress.toFixed(0)}%</b></span><span>Hit <b>${b.achieved}/${b.total}</b></span><span title="Estimate from ESPN's expected stat lines; progress is not a probability">Est. chance <b>${est}</b></span>`;
+    if (v.meta.innerHTML !== html) v.meta.innerHTML = html;
+    syncChips(v.chips, v.map, b.legs, false);
+    if (panel.children[i] !== v.root) panel.insertBefore(v.root, panel.children[i] || null);
+  });
+  for (const [id, v] of betViews) if (!keep.has(id)) { v.root.remove(); betViews.delete(id); }
+}
+function toggleBets() {
+  betsOn = !betsOn; store.set("bets", betsOn ? "1" : "0");
+  if (state) { paintBets(state); relayout(); }
+}
+
+// ------------------------------------------------------------ dedicated bet page
+const betPage = { bets: new Map(), empty: null };
+function legGameText(card) {
+  if (!card?.game) return { text: "Game not found this week", live: false };
+  const g = card.game;
+  if (g.status === "pre") return { text: `${g.away.abbr} @ ${g.home.abbr} · ${fmtKickoff(g.kickoff)}`, live: false };
+  return { text: `${g.away.abbr} ${g.away.score} – ${g.home.score} ${g.home.abbr} · ${g.statusText}`, live: ["live", "delayed"].includes(g.status) };
+}
+function makeLegRow() {
+  const el = document.createElement("div");
+  el.className = "lr";
+  el.innerHTML = `<img class="hs" alt=""><div class="li"><div class="ln"></div><div class="lm"></div></div>
+    <div class="lbar"><i></i><span class="lval"></span></div>
+    <div class="lprob"><b></b><small></small></div>
+    <button class="lgame" title="Open this game"></button>`;
+  const img = el.querySelector(".hs");
+  img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+  img.addEventListener("load", () => { img.style.visibility = "visible"; });
+  el._q = { img, ln: el.querySelector(".ln"), lm: el.querySelector(".lm"), fill: el.querySelector(".lbar > i"), val: el.querySelector(".lval"),
+    pr: el.querySelector(".lprob b"), line: el.querySelector(".lprob small"), game: el.querySelector(".lgame") };
+  return el;
+}
+function paintLegRow(el, leg, card) {
+  const q = el._q;
+  el.className = `lr st-${leg.status}`;
+  if (leg.headshot && q.img.getAttribute("src") !== leg.headshot) q.img.src = leg.headshot;
+  q.ln.textContent = leg.player;
+  q.lm.textContent = `${[leg.team, leg.pos].filter(Boolean).join(" ")} · ${leg.kind === "binary" ? leg.label : `${leg.label} ${leg.target}+`}`;
+  q.fill.style.width = `${leg.status === "achieved" ? 100 : leg.progress || 0}%`;
+  const val = leg.kind === "binary" ? STATUS_WORD[leg.status]
+    : leg.status === "upcoming" ? `0 / ${leg.target}` : `${leg.current ?? "–"} / ${leg.target}`;
+  if (q.val.textContent !== val) {
+    if (el._seen && leg.status !== "upcoming") { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+    q.val.textContent = val;
+  }
+  el._seen = true;
+  q.pr.textContent = chance(leg);
+  q.line.textContent = leg.status === "achieved" || leg.status === "failed" ? "" : leg.line != null ? `ESPN line ${leg.line}` : "no ESPN line";
+  el.title = legTitle(leg);
+  const gt = legGameText(card);
+  q.game.textContent = gt.text;
+  q.game.classList.toggle("live", gt.live);
+  q.game.disabled = !card?.game;
+  q.game.onclick = () => openGame(leg.gameKey);
+}
+function paintBetPage(s) {
+  const root = $("betpage");
+  const bets = s.bets || [];
+  root.classList.toggle("hidden", page !== "bets");
+  if (!betPage.empty) {
+    betPage.empty = document.createElement("div");
+    betPage.empty.className = "empty";
+    betPage.empty.innerHTML = "No bets yet.<br><small>Add them to <b>bet_config.json</b> (Flask app) or the <b>BETS</b> block at the top of the HTML file.</small>";
+    root.appendChild(betPage.empty);
+  }
+  betPage.empty.classList.toggle("hidden", bets.length > 0);
+  const cards = new Map(s.cards.map((c) => [c.key, c]));
+  const keep = new Set();
+  bets.forEach((b, i) => {
+    keep.add(b.id);
+    let v = betPage.bets.get(b.id);
+    if (!v) {
+      const el = document.createElement("article");
+      el.innerHTML = `<header><div><h2 class="bn"></h2><span class="bk"></span></div><span class="bs"></span></header>
+        <div class="bar big"><i></i><span class="pct"></span></div><div class="bm"></div><div class="legrows"></div>`;
+      v = { el, name: el.querySelector(".bn"), kind: el.querySelector(".bk"), status: el.querySelector(".bs"), fill: el.querySelector(".bar > i"),
+        pct: el.querySelector(".pct"), meta: el.querySelector(".bm"), rows: el.querySelector(".legrows"), map: new Map() };
+      betPage.bets.set(b.id, v);
+    }
+    v.el.className = `bp-bet st-${b.status}`;
+    v.name.textContent = b.name;
+    v.kind.textContent = b.kind === "single" ? "single bet" : `parlay · ${b.total} legs`;
+    v.status.textContent = b.status === "achieved" ? (b.kind === "single" ? "HIT" : "PARLAY HIT") : b.status.toUpperCase();
+    v.fill.style.width = `${b.status === "achieved" ? 100 : b.progress}%`;
+    v.pct.textContent = `${b.progress.toFixed(0)}%`;
+    let est = "no ESPN line to estimate from";
+    if (b.prob != null) est = `≈${pct(b.prob)}`;
+    else if (b.probPartial != null) est = `≈${pct(b.probPartial)} (${b.probLegs}/${b.total} legs have an ESPN line)`;
+    if (b.status === "achieved") est = "✔"; else if (b.status === "failed") est = "0%";
+    const html = `<span>Legs hit <b>${b.achieved}/${b.total}</b></span><span title="Estimate from ESPN's expected stat lines. The bar above is progress, not a probability.">Est. chance <b>${est}</b></span>`;
+    if (v.meta.innerHTML !== html) v.meta.innerHTML = html;
+    const seen = new Set();
+    b.legs.forEach((leg, j) => {
+      seen.add(leg.id);
+      let row = v.map.get(leg.id);
+      if (!row) { row = makeLegRow(); v.map.set(leg.id, row); }
+      paintLegRow(row, leg, cards.get(leg.gameKey));
+      if (v.rows.children[j] !== row) v.rows.insertBefore(row, v.rows.children[j] || null);
+    });
+    for (const [id, row] of v.map) if (!seen.has(id)) { row.remove(); v.map.delete(id); }
+    if (root.children[i + 1] !== v.el) root.insertBefore(v.el, root.children[i + 1] || null);
+  });
+  for (const [id, v] of betPage.bets) if (!keep.has(id)) { v.el.remove(); betPage.bets.delete(id); }
+}
+function setPage(next) {
+  if (next === page) return;
+  closePlayer();
+  page = next;
+  history.pushState(null, "", next === "bets" ? "#bets" : location.pathname + location.search);
+  if (state) { paintBets(state); paintBetPage(state); }
+  relayout();
+}
+function openGame(key) {   // from the bet page: jump to that game's focus view
+  if (!key) return;
+  closePlayer();
+  page = "games";
+  focusKey = key;
+  history.pushState(null, "", `#focus=${encodeURIComponent(key)}`);
+  if (state) { paintBets(state); paintBetPage(state); }
+  relayout();
+}
+function toggleFields() {
+  fieldsOn = !fieldsOn; store.set("fields", fieldsOn ? "1" : "0");
+  $("btn-fields").classList.toggle("on", !fieldsOn);
+  relayout();
+}
+
+// ------------------------------------------------------------ player popup
+let popup = null;   // { el, id, gameKey, hint, data, err, timer }
+
+function openPlayer(id, gameKey, hint = {}) {
+  if (!id) return;
+  closePlayer();
+  const el = document.createElement("div");
+  el.className = "pp-backdrop";
+  el.innerHTML = `<div class="pp" role="dialog" aria-modal="true" aria-label="Player stats"><button class="pp-x" aria-label="Close">✕</button><div class="pp-body"></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener("click", (e) => { if (e.target === el) closePlayer(); });
+  el.querySelector(".pp-x").onclick = closePlayer;
+  popup = { el, id: String(id), gameKey, hint, data: null, err: null, html: "", timer: null };
+  paintPlayer();
+  loadPlayer();
+  popup.timer = setInterval(loadPlayer, 8000);   // keep this game's numbers fresh while it's open
+}
+
+function closePlayer() {
+  if (!popup) return;
+  clearInterval(popup.timer);
+  popup.el.remove();
+  popup = null;
+}
+
+async function loadPlayer() {
+  const p = popup;
+  if (!p) return;
+  try {
+    const d = await api.player(p.id, p.gameKey);
+    if (popup === p) { p.data = d; p.err = null; paintPlayer(); }
+  } catch {
+    if (popup === p) { p.err = "Couldn’t load stats right now."; paintPlayer(); }
+  }
+}
+
+function statTable(t) {
+  const head = t.labels.map((l) => `<th>${esc(l)}</th>`).join("");
+  const row = t.labels.map((_, i) => `<td>${esc(t.stats[i] ?? "-")}</td>`).join("");
+  return `<div class="pp-tbl"><h4>${esc(t.title)}</h4><div class="pp-scroll"><table><thead><tr>${head}</tr></thead><tbody><tr>${row}</tr></tbody></table></div></div>`;
+}
+
+function paintPlayer() {
+  const p = popup;
+  if (!p) return;
+  const d = p.data, bio = d?.bio, h = p.hint || {};
+  const name = bio?.name || h.name || "Player";
+  const pos = bio?.pos || h.pos || "";
+  const hc = String(h.cls || "").split(" ");
+  const tag = (hc.includes("mine") ? `<span class="pp-tag mine">my player</span>` : "")
+    + (hc.includes("rival") ? `<span class="pp-tag rival">rival</span>` : "")
+    + (hc.includes("bet") ? `<span class="pp-tag bet">in a bet</span>` : "")
+    + (hc.includes("opp") ? `<span class="pp-tag opp">matchup</span>` : "");
+  const meta = [pos, bio?.jersey ? `#${bio.jersey}` : "", bio?.team].filter(Boolean).join(" · ");
+  const facts = [bio?.height, bio?.weight, bio?.age ? `${bio.age} yrs` : "", bio?.experience != null ? `${bio.experience} yr exp` : ""].filter(Boolean).join(" · ");
+  const img = bio?.headshot || `https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png`;
+  const color = bio?.teamColor || "var(--accent)";
+
+  let game;
+  if (!d) game = `<p class="pp-note">Loading…</p>`;
+  else if (d.game?.length) game = d.game.map(statTable).join("");
+  else if (d.gameStatus === "pre") game = `<p class="pp-note">This game hasn’t started yet.</p>`;
+  else game = `<p class="pp-note">No stats recorded for this player in this game yet.</p>`;
+  const live = d?.gameStatus && d.gameStatus !== "pre" && d.gameStatus !== "final" ? `<span class="pp-live">LIVE</span>` : "";
+  const season = !d ? "" : d.season ? statTable(d.season) : `<p class="pp-note">No season stats on record.</p>`;
+
+  const html = `
+    <div class="pp-head" style="--tc:${esc(color)}">
+      <img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">
+      <div><div class="pp-name">${esc(name)} ${tag}</div><div class="pp-meta">${esc(meta)}</div><div class="pp-meta">${esc(facts)}</div></div>
+    </div>
+    ${p.err ? `<p class="pp-note warn">${esc(p.err)}</p>` : ""}
+    <h3>This game ${live}</h3>${game}
+    ${d ? `<h3>Season</h3>${season}` : ""}`;
+  if (html !== p.html) { p.html = html; p.el.querySelector(".pp-body").innerHTML = html; }
+}
+
+function relayout() { if (state) layoutGrid(state); }
+function setFocus(key) {
+  if (key === focusKey) return;
+  closePlayer();
+  focusKey = key;
+  history.pushState(null, "", key ? `#focus=${encodeURIComponent(key)}` : location.pathname + location.search);
+  relayout();
+}
+function toggleOverlay() {
+  overlayOn = !overlayOn; store.set("overlay", overlayOn ? "1" : "0");
+  $("btn-overlay").classList.toggle("on", overlayOn);
+  relayout();
+}
+addEventListener("popstate", () => {   // browser back/forward moves between pages and in/out of focus
+  closePlayer();
+  const m = location.hash.match(/focus=([^&]+)/);
+  focusKey = m ? decodeURIComponent(m[1]) : null;
+  page = parsePage();
+  if (state) { paintBets(state); paintBetPage(state); }
+  relayout();
+});
+
+$("btn-refresh").onclick = refreshNow;
+$("btn-theme").onclick = toggleTheme;
+$("btn-tv").onclick = toggleTv;
+$("btn-sound").onclick = toggleSound;
+$("btn-overlay").onclick = toggleOverlay;
+$("btn-bets").onclick = toggleBets;
+$("btn-betpage").onclick = () => setPage(page === "bets" ? "games" : "bets");
+$("btn-fields").onclick = toggleFields;
+$("btn-fields").classList.toggle("on", !fieldsOn);
+$("btn-overlay").classList.toggle("on", overlayOn);
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.key === "Escape" && popup) closePlayer();          // Esc closes the popup first, then focus
+  else if (e.key === "Escape" && focusKey) setFocus(null);
+  else if (e.key === "Escape" && page === "bets") setPage("games");
+  else if (k === "o") toggleOverlay();
+  else if (k === "b") setPage(page === "bets" ? "games" : "bets");
+  else if (k === "l") toggleBets();
+  else if (k === "v") toggleFields();
+  else if (k === "t") toggleTv();
+  else if (k === "d") toggleTheme();
+  else if (k === "r") refreshNow();
+  else if (k === "s") toggleSound();
+  else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+});
+
+applyTheme();
+applyTv();
+$("empty").textContent = "Loading games…";
+$("empty").classList.remove("hidden");
+poll();
+
+</script>
+</body>
+</html>
