@@ -181,6 +181,8 @@ button:hover { border-color: var(--accent); }
 .card-hide { position: absolute; top: .3em; right: .4em; z-index: 5; padding: 0 .45em; font-size: .8em; line-height: 1.5; opacity: .3; background: var(--panel-2); }
 .card:hover .card-hide, .card-hide:focus { opacity: .95; }
 .card.focused .card-hide { display: none; }
+.situation .card-hide { position: static; margin-left: auto; flex: 0 0 auto; }
+@media (hover: none) { .card-hide { opacity: .65; } }
 #hiddenmenu { position: fixed; right: 12px; top: 46px; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 14em; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 #hiddenmenu .hm-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
 #hiddenmenu .hm-row b { flex: 1 1 auto; }
@@ -335,6 +337,28 @@ body.bets-on .card.bet-on .bet-tag { display: block; }
 /* players in the bet (rows in the card) */
 body.bets-on .player.bet-miss { opacity: .5; }
 
+/* ---------- mobile: dropdown menu, content-height cards ---------- */
+#topmenu { display: contents; }
+.menu-toggle { display: none; }
+@media (max-width: 800px) {
+  body { overflow-x: hidden; }
+  #topbar { position: sticky; top: 0; z-index: 30; gap: 8px; flex-wrap: nowrap; }
+  .spacer, #week, #updated { display: none; }
+  .brand { font-size: 15px; white-space: nowrap; margin-right: auto; }
+  .pill { white-space: nowrap; }
+  .menu-toggle { display: inline-block; flex: 0 0 auto; }
+  #topmenu { display: none; position: fixed; left: 8px; right: 8px; z-index: 45; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 8px; grid-template-columns: 1fr 1fr; gap: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.5); max-height: 80vh; overflow: auto; }
+  #topmenu.open { display: grid; }
+  #topmenu button { width: 100%; text-align: left; padding: 10px 12px; }
+  #hiddenmenu { left: 8px; right: 8px; min-width: 0; }
+  #grid, body.nofield:not(.focus) #grid { flex: 0 0 auto; overflow: visible; }
+  body.nofield:not(.focus) .card { min-height: 0; height: auto; }
+  .card.nofield .inner { height: auto; }
+  .card.nofield .players { overflow: visible; }
+  .configpage, .betpage { flex: 0 0 auto; overflow: visible; }
+}
+
 /* ---------- hide fields ---------- */
 #btn-fields.on { border-color: var(--warn); color: var(--warn); }
 .card.nofield .inner { display: flex; flex-direction: column; }
@@ -484,16 +508,19 @@ window.SBClient = (() => {
     <span id="livecount" class="pill live hidden"></span>
     <span id="stale" class="pill stale hidden" role="status"></span>
     <span id="updated" class="muted small"></span>
-    <button id="btn-betpage" class="hidden" title="Dedicated bet page (B)">&#127919; Bets</button>
-    <button id="btn-hidden" class="hidden" title="Matchups you have hidden">&#128065; Hidden</button>
-    <button id="btn-config" title="Edit players, teams, bets (C)">&#9881; Config</button>
-    <button id="btn-bets" class="hidden" title="Highlight the games and players in your bets (L)">&#9678; Highlight bets</button>
-    <button id="btn-fields" title="Show / hide the field graphics (V)">&#9645; Fields</button>
-    <button id="btn-overlay" title="Colour my players green and their matchups red (O)">&#9678; Matchups</button>
-    <button id="btn-refresh" title="Refresh now (R)">&#8635;</button>
-    <button id="btn-sound" title="Toggle alert sound (S)">&#128263;</button>
-    <button id="btn-theme" title="Toggle theme (D)">&#9790;</button>
-    <button id="btn-tv" title="TV mode (T)">TV</button>
+    <button id="btn-menu" class="menu-toggle" aria-expanded="false" aria-controls="topmenu">&#9776; Menu</button>
+    <nav id="topmenu" aria-label="Menu">
+      <button id="btn-betpage" class="hidden" title="Dedicated bet page (B)">&#127919; Bets</button>
+      <button id="btn-hidden" class="hidden" title="Matchups you have hidden">&#128065; Hidden</button>
+      <button id="btn-config" title="Edit players, teams, bets (C)">&#9881; Config</button>
+      <button id="btn-bets" class="hidden" title="Highlight the games and players in your bets (L)">&#9678; Highlight bets</button>
+      <button id="btn-fields" title="Show / hide the field graphics (V)">&#9645; Fields</button>
+      <button id="btn-overlay" title="Colour my players green and their matchups red (O)">&#9678; Matchups</button>
+      <button id="btn-refresh" title="Refresh now (R)">&#8635;</button>
+      <button id="btn-sound" title="Toggle alert sound (S)">&#128263;</button>
+      <button id="btn-theme" title="Toggle theme (D)">&#9790;</button>
+      <button id="btn-tv" title="TV mode (T)">TV</button>
+    </nav>
   </header>
   <div id="hiddenmenu" class="hidden"></div>
   <div id="warnings" class="warnings hidden" role="alert"></div>
@@ -2384,6 +2411,9 @@ class CardView {
     for (const k of ["score", "sit", "field", "players", "recent"]) this.el[k].classList.toggle("hidden", !isGame);
     this.el.bye.classList.toggle("hidden", isGame);
 
+    // the hide button lives in the situation row on game cards (so it never covers a logo), in the corner otherwise
+    const hideHost = isGame ? this.el.sit : this.root;
+    if (this.el.hide.parentNode !== hideHost) hideHost.appendChild(this.el.hide);
     if (!isGame) return this.updateBye(card);
     const showField = !!(ctx.fields || ctx.focused);   // fields can be hidden everywhere except in focus view
     this.el.field.classList.toggle("hidden", !showField);
@@ -2934,7 +2964,22 @@ function paintHiddenButton(allCards) {
   menu.innerHTML = hid.map((c) => `<div class="hm-row"><b>${esc(cardLabel(c))}</b><button data-show="${esc(c.key)}">Show</button></div>`).join("")
     + `<div class="hm-row"><button data-show="*">Show all</button></div>`;
 }
-$("btn-hidden").onclick = () => $("hiddenmenu").classList.toggle("hidden");
+$("btn-hidden").onclick = () => {
+  const m = $("hiddenmenu");
+  m.style.top = `${Math.round($("topbar").getBoundingClientRect().bottom + 6)}px`;
+  m.classList.toggle("hidden");
+};
+// mobile dropdown menu (on desktop #topmenu is display:contents and the toggle is hidden)
+const topmenu = $("topmenu");
+function setMenu(open) {
+  if (open) topmenu.style.top = `${Math.round($("topbar").getBoundingClientRect().bottom + 6)}px`;
+  topmenu.classList.toggle("open", open);
+  $("btn-menu").setAttribute("aria-expanded", String(open));
+}
+$("btn-menu").onclick = (e) => { e.stopPropagation(); setMenu(!topmenu.classList.contains("open")); };
+topmenu.addEventListener("click", (e) => { if (e.target.closest("button")) setMenu(false); });
+document.addEventListener("click", (e) => { if (!e.target.closest("#topmenu")) setMenu(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
 $("hiddenmenu").addEventListener("click", (e) => {
   const k = e.target.dataset && e.target.dataset.show;
   if (k == null) return;
