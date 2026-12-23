@@ -178,6 +178,12 @@ button:hover { border-color: var(--accent); }
 /* ---------- matchup overlay + focus mode ---------- */
 #btn-overlay.on { border-color: #22c55e; color: #22c55e; }
 .fieldwrap { cursor: zoom-in; }
+.card-hide { position: absolute; top: .3em; right: .4em; z-index: 5; padding: 0 .45em; font-size: .8em; line-height: 1.5; opacity: .3; background: var(--panel-2); }
+.card:hover .card-hide, .card-hide:focus { opacity: .95; }
+.card.focused .card-hide { display: none; }
+#hiddenmenu { position: fixed; right: 12px; top: 46px; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 14em; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#hiddenmenu .hm-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+#hiddenmenu .hm-row b { flex: 1 1 auto; }
 .card:not(.focused) .fieldwrap:hover svg { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .card.focused .fieldwrap { cursor: default; }
 .focus-close { display: none; position: absolute; top: .7em; right: .9em; z-index: 6; background: var(--panel-2); font-weight: 700; }
@@ -335,6 +341,25 @@ body.bets-on .player.bet-miss { opacity: .5; }
 .card.nofield .players { max-height: none; flex: 1 1 auto; overflow: hidden auto; }
 .card.nofield .head, .card.nofield .situation { grid-column: auto; }
 
+/* ---------- config page ---------- */
+body.page-config #grid, body.page-config #bets, body.page-config #empty { display: none !important; }
+.configpage { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; display: grid; gap: 14px; align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30em), 1fr)); font-size: 15px; }
+.configpage .wide { grid-column: 1 / -1; }
+.cfg-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.cfg-sec h2 { margin: 0 0 8px; font-size: 1.05em; }
+.cfg-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.cfg-row .grow { flex: 1 1 auto; }
+.cfg-row.off, .cfg-bet.off { opacity: .55; }
+.cfg-bet { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 8px; margin-bottom: 10px; }
+.cfg-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.configpage input:not([type=checkbox]), .configpage select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+.configpage input[type=number] { width: 6.5em; }
+.configpage :disabled { opacity: .5; cursor: not-allowed; }
+.cfg-msg { padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--good) 16%, var(--panel)); }
+.cfg-msg.bad { background: color-mix(in srgb, var(--live) 18%, var(--panel)); }
+#btn-config.on { border-color: var(--accent); color: var(--accent); }
+
 /* ---------- dedicated bet page ---------- */
 body.page-bets #grid, body.page-bets #bets { display: none !important; }
 .betpage { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; display: grid; gap: 14px; align-content: start;
@@ -413,105 +438,43 @@ body.bets-on .player.bet-miss { opacity: .5; }
 </style>
   <script>
 /* ================================================================================
-   EDIT ME. Everything this page follows is configured here (same fields as
-   config.json and bet_config.json). Save the file and refresh the browser.
-   Players: add "side": "mine" (default, green) or "opponent" (red, a player on your fantasy
-   opponent's team). Players in a bet are purple; in a bet AND on a side = dotted in both colours.
+   SUPABASE CONNECTION. Everything this page follows (settings, teams, players, bets) is
+   read from these tables, and re-read on every refresh, so edits show up without reloading:
+     nfl_settings, nfl_teams, nfl_players, nfl_bets (+ nfl_bet_legs)
+   Fill in your project URL and the *anon* (public) key (Project Settings > API).
+   Never put the service_role key in this file.
    ================================================================================ */
-window.CONFIG = {
-  "refresh": {
-    "liveSeconds": 15,
-    "idleSeconds": 300
-  },
-  "teams": [],
-  "players": [
-    {
-      "name": "James Cook III",
-      "team": "BUF"
-    },
-    {
-      "name": "Javonte Williams",
-      "team": "DAL"
-    },
-    {
-      "name": "Luther Burden III",
-      "team": "CHI"
-    },
-    {
-      "name": "Caleb Williams",
-      "team": "CHI"
-    },
-    {
-      "name": "Trey McBride",
-      "team": "ARI"
-    },
-    {
-      "name": "Emmett Johnson",
-      "team": "KC",
-	  "side": "opponent"
-    },
-    {
-      "name": "Jahmyr Gibbs",
-      "team": "DET"
+window.SUPABASE = {
+  url: "https://wezodjcwhnbxwwjilfhp.supabase.co",
+  anonKey: "sb_publishable_z78IkvWFVK926FSosVUXMQ_cEHWW0ga",
+};
+/* Minimal Supabase client (REST, no library). Everything uses the publishable key; what it may do
+   is decided by your RLS policies. */
+window.SBClient = (() => {
+  const C = window.SUPABASE || {};
+  const base = String(C.url || "").replace(/\/$/, "");
+  const legacyJwt = String(C.anonKey || "").startsWith("eyJ");
+  async function req(method, path, body, prefer) {
+    const headers = { apikey: C.anonKey };
+    if (legacyJwt) headers.Authorization = `Bearer ${C.anonKey}`;   // publishable keys (sb_publishable_...) go in apikey only
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (prefer) headers.Prefer = prefer;
+    const r = await fetch(`${base}/rest/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
+    if (!r.ok) {
+      let m = ""; try { const j = await r.json(); m = j.message || j.hint || ""; } catch { /* no body */ }
+      throw new Error(`${path.split("?")[0]} HTTP ${r.status}${m ? ": " + m : ""}`);
     }
-  ],
-  "display": {
-    "gridColumns": "auto",
-    "theme": "dark",
-    "offGameStats": "lastGame"
-  },
-  "alerts": {
-    "touchdown": true,
-    "turnover": true,
-    "sound": false
+    return r.status === 204 ? null : r.json().catch(() => null);
   }
-};
-
-window.BETS = {
-  "bets": [
-    {
-      "name": "Sunday NFL Parlay",
-      "legs": [
-        {
-          "player": "Josh Allen",
-          "team": "BUF",
-          "stat": "passYds",
-          "target": 225
-        },
-        {
-          "player": "James Cook III",
-          "team": "BUF",
-          "stat": "rushYds",
-          "target": 70
-        },
-        {
-          "player": "Trey McBride",
-          "team": "ARI",
-          "stat": "rec",
-          "target": 6
-        },
-        {
-          "player": "Jahmyr Gibbs",
-          "team": "DET",
-          "stat": "anyTd"
-        }
-      ]
-    },
-    {
-      "name": "Gibbs 80+ scrimmage",
-      "legs": [
-        {
-          "player": "Jahmyr Gibbs",
-          "team": "DET",
-          "stat": "rushYds",
-          "target": 80
-        }
-      ]
-    }
-  ]
-};
-/* One leg = a single bet, several legs = a parlay. stat: passYds passTd rushYds rushTd recYds rec
-   recTd totalTd fg (need a numeric "target", inclusive) or anyTd firstTd (no target). */
+  return {
+    get: (path) => req("GET", path),
+    insert: (table, rows) => req("POST", table, rows, "return=representation"),
+    update: (table, filter, patch) => req("PATCH", `${table}?${filter}`, patch, "return=representation"),
+    remove: (table, filter) => req("DELETE", `${table}?${filter}`, undefined, "return=representation"),
+  };
+})();
+/* Bet legs: stat is passYds passTd rushYds rushTd recYds rec recTd totalTd fg (need a numeric
+   target, inclusive) or anyTd firstTd (no target). One leg = single bet, several = parlay. */
 </script>
 </head>
 <body>
@@ -522,6 +485,8 @@ window.BETS = {
     <span id="stale" class="pill stale hidden" role="status"></span>
     <span id="updated" class="muted small"></span>
     <button id="btn-betpage" class="hidden" title="Dedicated bet page (B)">&#127919; Bets</button>
+    <button id="btn-hidden" class="hidden" title="Matchups you have hidden">&#128065; Hidden</button>
+    <button id="btn-config" title="Edit players, teams, bets (C)">&#9881; Config</button>
     <button id="btn-bets" class="hidden" title="Highlight the games and players in your bets (L)">&#9678; Highlight bets</button>
     <button id="btn-fields" title="Show / hide the field graphics (V)">&#9645; Fields</button>
     <button id="btn-overlay" title="Colour my players green and their matchups red (O)">&#9678; Matchups</button>
@@ -530,10 +495,12 @@ window.BETS = {
     <button id="btn-theme" title="Toggle theme (D)">&#9790;</button>
     <button id="btn-tv" title="TV mode (T)">TV</button>
   </header>
+  <div id="hiddenmenu" class="hidden"></div>
   <div id="warnings" class="warnings hidden" role="alert"></div>
   <section id="bets" class="betpanel hidden" aria-label="Bet tracking"></section>
   <main id="grid" aria-live="polite"></main>
   <main id="betpage" class="betpage hidden" aria-label="Bets"></main>
+  <main id="configpage" class="configpage hidden" aria-label="Config"></main>
   <div id="empty" class="empty hidden"></div>
   <script>
 const FieldMod = (() => {
@@ -1067,10 +1034,10 @@ return { Field, abbrKey, fmtKickoff };
 // Differences from the Python version:
 //   * no depth-chart endpoint (ESPN does not allow browser calls to it), so field markers use the
 //     generic formation without names;
-//   * config comes from the CONFIG and BETS constants at the top of the HTML file (no hot reload);
+//   * config comes from Supabase tables (nfl_settings/teams/players/bets/bet_legs), re-read on every refresh;
 //   * caches live in localStorage instead of .cache/.
 //
-// Requires globals CONFIG and BETS (defined by the page before this script).
+// Requires global SUPABASE {url, anonKey} (defined by the page before this script).
 (() => {
 "use strict";
 
@@ -1794,8 +1761,9 @@ function loadConfig(raw) {
 }
 
 // =================================================================== service
-const cfg = loadConfig(window.CONFIG);
-const [betsCfg, betWarnings] = loadBets(window.BETS);
+let cfg = loadConfig({});
+let betsCfg = [], betWarnings = [];
+let cfgSig = null, cfgLoaded = false, cfgWarning = null;
 let teams = {}, players = [], playerWarnings = [], betPlayers = {};
 let ctx = {};
 let fails = 0, anyActive = false, nextKick = null, prepared = false;
@@ -1805,7 +1773,59 @@ const state = {
   config: { display: cfg.display, alerts: cfg.alerts, refresh: { liveSeconds: cfg.liveSeconds, idleSeconds: cfg.idleSeconds } },
   week: null, cards: [], bets: [],
 };
-const warningsNow = () => [...cfg.warnings, ...betWarnings, ...playerWarnings];
+const warningsNow = () => [...(cfgWarning ? [cfgWarning] : []), ...cfg.warnings, ...betWarnings, ...playerWarnings];
+
+// ---- remote config (Supabase REST / PostgREST, read-only with the anon key)
+const SB = window.SUPABASE || {};
+const sbGet = (path) => SBClient.get(path);
+/** Turn the table rows into the raw {config, bets} shape that loadConfig/loadBets expect. */
+function rowsToRaw([settings, teamRows, playerRows, betRows]) {
+  const s = (settings && settings[0]) || {};
+  const gc = s.grid_columns == null || s.grid_columns === "auto" ? "auto" : parseInt(s.grid_columns, 10);
+  return {
+    config: {
+      refresh: { liveSeconds: s.live_seconds, idleSeconds: s.idle_seconds },
+      teams: teamRows.map((t) => t.team),
+      players: playerRows.map((p) => ({ name: p.name, team: p.team, side: p.side })),
+      display: { gridColumns: Number.isFinite(gc) ? gc : "auto", theme: s.theme, offGameStats: s.off_game_stats },
+      alerts: { touchdown: s.alert_touchdown, turnover: s.alert_turnover, sound: s.alert_sound },
+    },
+    bets: {
+      bets: betRows.map((b) => ({
+        name: b.name,
+        legs: (b.nfl_bet_legs || []).map((l) => ({ player: l.player, team: l.team, stat: l.stat, target: l.target })),
+      })),
+    },
+  };
+}
+/** Fetch config from Supabase (falling back to the last good copy in localStorage) and apply it
+ *  if it changed. A change forces players/bets to be re-resolved on this cycle. */
+async function refreshConfig() {
+  let raw = null;
+  try {
+    if (!SB.url || !SB.anonKey || /YOUR-/.test(SB.url + SB.anonKey)) throw new Error("fill in window.SUPABASE (url and anonKey) at the top of the HTML file");
+    raw = rowsToRaw(await Promise.all([
+      sbGet("nfl_settings?select=*&limit=1"),
+      sbGet("nfl_teams?select=team&enabled=eq.true&order=sort_order,id"),
+      sbGet("nfl_players?select=name,team,side&enabled=eq.true&order=sort_order,id"),
+      sbGet("nfl_bets?select=name,nfl_bet_legs(player,team,stat,target,sort_order,id)&enabled=eq.true&order=sort_order,id&nfl_bet_legs.order=sort_order,id"),
+    ]));
+    lsSet("nflt:cfg", JSON.stringify(raw));
+    cfgWarning = null;
+  } catch (e) {
+    cfgWarning = `Couldn't load config from Supabase (${e.message}).` + (cfgLoaded ? " Using the last loaded config." : "");
+    if (!cfgLoaded) { try { raw = JSON.parse(lsGet("nflt:cfg") || "null"); } catch { raw = null; } }
+    if (raw) cfgWarning += " (cached copy)";
+  }
+  if (!raw) return;
+  const sig = JSON.stringify(raw);
+  if (sig === cfgSig) return;
+  cfgSig = sig; cfgLoaded = true;
+  cfg = loadConfig(raw.config);
+  [betsCfg, betWarnings] = loadBets(raw.bets);
+  prepared = false;
+  state.config = { display: cfg.display, alerts: cfg.alerts, refresh: { liveSeconds: cfg.liveSeconds, idleSeconds: cfg.idleSeconds } };
+}
 
 // ---- player resolution (names -> ESPN athletes), memoised in localStorage
 let memo = {};
@@ -2012,6 +2032,7 @@ async function buildBets(cards) {
 
 async function cycle() {
   ctx = {};
+  await refreshConfig();
   await prepare();
   const board = await E.scoreboard();
   const events = {};
@@ -2100,6 +2121,22 @@ window.NFL_API = {
   async state() { return state; },
   player: playerDetail,
   refresh() { if (wake) wake(); },
+  betStats() { return Object.entries(BSTATS).map(([key, x]) => ({ key, label: x.label, kind: x.kind })); },
+  /** Does this team abbreviation exist in ESPN's NFL team directory? */
+  async lookupTeam(abbr) {
+    if (!Object.keys(teams).length) teams = teamsFromDirectory(await E.teams());
+    let a = String(abbr || "").trim().toUpperCase(); a = TEAM_ALIASES[a] || a;
+    const t = teams[a];
+    return t ? { ok: true, abbr: a, name: t.name } : { ok: false, error: `Team '${abbr}' not found on ESPN (use the abbreviation, e.g. KC, PHI).` };
+  },
+  /** Find the player on ESPN rosters. fuzzy=true means only a close name / different team matched. */
+  async lookupPlayer(name, team) {
+    if (!Object.keys(teams).length) teams = teamsFromDirectory(await E.teams());
+    let t = team ? String(team).trim().toUpperCase() : null; if (t) t = TEAM_ALIASES[t] || t;
+    const [rec, note] = await resolvePlayer({ name: String(name || "").trim(), team: t, id: null });
+    if (!rec) return { ok: false, error: note || `Player '${name}' not found on any NFL roster.` };
+    return { ok: true, fuzzy: !!note, note, name: rec.name, team: rec.teamAbbr, pos: rec.pos };
+  },
 };
 run();
 })();
@@ -2142,9 +2179,12 @@ let focusKey = (location.hash.match(/focus=([^&]+)/) || [])[1] || null;   // car
 if (focusKey) focusKey = decodeURIComponent(focusKey);
 let pendingPlayer = (location.hash.match(/player=([^&]+)/) || [])[1] || null;
 let betsOn = new URLSearchParams(location.search).get("bets") === "1" || store.get("bets") === "1";                                // highlight the games/players in my bets
+const hiddenCards = new Set();    // card keys hidden by the user (per browser; keys change each week, so this resets itself)
+try { for (const k of JSON.parse(store.get("hidecards") || "[]")) hiddenCards.add(k); } catch { /* ignore */ }
+const saveHidden = () => store.set("hidecards", JSON.stringify([...hiddenCards]));
 let fieldsOn = new URLSearchParams(location.search).get("fields") === "0" ? false : store.get("fields") !== "0";                              // show the field graphics on game cards
-const parsePage = () => (/(^#|&)bets(&|$)/.test(location.hash) ? "bets" : "games");
-let page = parsePage();                                                  // "games" | "bets" (dedicated bet page, #bets)
+const parsePage = () => (/(^#|&)bets(&|$)/.test(location.hash) ? "bets" : /(^#|&)config(&|$)/.test(location.hash) ? "config" : "games");
+let page = parsePage();                                                  // "games" | "bets" (#bets) | "config" (#config)
 let tvOn = new URLSearchParams(location.search).get("tv") === "1" || store.get("tv") === "1";
 
 // ------------------------------------------------------------------ polling
@@ -2202,6 +2242,7 @@ function render(s) {
 
   paintBets(s);
   paintBetPage(s);
+  syncConfigPage();
   layoutGrid(s);
   paintChrome(s);
   if (pendingPlayer && focusKey && s.cards.some((c) => c.key === focusKey)) {   // deep link: #focus=<game>&player=<id>
@@ -2213,15 +2254,27 @@ function render(s) {
 function layoutGrid(s) {
   const grid = $("grid");
   const empty = $("empty");
-  const n = s.cards.length;
+  // forget hidden keys that no longer exist (last week's games), then drop hidden cards from the layout
+  if (!s.loading && s.cards.length) {
+    const live = new Set(s.cards.map((c) => c.key));
+    let pruned = false;
+    for (const k of [...hiddenCards]) if (!live.has(k)) { hiddenCards.delete(k); pruned = true; }
+    if (pruned) saveHidden();
+  }
+  const allCards = s.cards;
+  const cards = allCards.filter((c) => !hiddenCards.has(c.key));
+  const nHidden = allCards.length - cards.length;
+  paintHiddenButton(allCards);
+  const n = cards.length;
   empty.classList.toggle("hidden", n > 0);
   if (!n) {
     empty.textContent = s.loading ? "Loading games…"
-      : "Nothing to show yet. Add teams or players to config.json.";
+      : nHidden ? `All ${nHidden} matchups are hidden. Use the Hidden button to show them again.`
+      : "Nothing to show yet. Add teams or players on the Config tab.";
   }
 
   // focus mode: one game fills the screen (the card keeps its DOM, so live updates carry on)
-  if (focusKey && n > 0 && !s.cards.some((c) => c.key === focusKey && c.kind === "game")) {
+  if (focusKey && n > 0 && !cards.some((c) => c.key === focusKey && c.kind === "game")) {
     focusKey = null;   // that game is gone (e.g. next week): fall back to the grid
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -2240,7 +2293,7 @@ function layoutGrid(s) {
 
   const keep = new Set();
   const base = { alerts: s.config?.alerts || {}, stale: !!s.stale, overlay: overlayOn, bets: betsOn, fields: fieldsOn };
-  s.cards.forEach((card, i) => {
+  cards.forEach((card, i) => {
     keep.add(card.key);
     let v = views.get(card.key);
     if (!v) { v = new CardView(card.key); views.set(card.key, v); }
@@ -2296,13 +2349,14 @@ class CardView {
       <div class="lineup"></div>
       <div class="recent"></div>
       <div class="byebody hidden"><img alt=""><div class="big"></div><div class="muted note"></div></div></div>
-      <button class="focus-close" title="Back to all games (Esc)">✕ All games</button>`;
+      <button class="focus-close" title="Back to all games (Esc)">✕ All games</button>
+      <button class="card-hide" title="Hide this matchup (restore from the Hidden button in the top bar)">&#128065;&#8202;&#10005;</button>`;
     const q = (s) => r.querySelector(s);
     this.el = {
       score: q(".score"), mid: q(".mid"), status: q(".status"), sub: q(".sub"), sub2: q(".sub2"),
       sit: q(".situation"), dd: q(".dd"), tags: q(".tags"), last: q(".lastplay"),
       field: q(".fieldwrap"), players: q(".players"), bye: q(".byebody"), recent: q(".recent"),
-      lineup: q(".lineup"), close: q(".focus-close"), betbar: q(".betbar"),
+      lineup: q(".lineup"), close: q(".focus-close"), hide: q(".card-hide"), betbar: q(".betbar"),
       away: q(".team.away"), home: q(".team.home"),
     };
     this.field = new Field(this.el.field, {
@@ -2318,6 +2372,7 @@ class CardView {
     this.el.field.title = "Click to focus on this game";
     this.el.field.addEventListener("click", () => { if (!this.focused) setFocus(this.key); });
     this.el.close.addEventListener("click", () => setFocus(null));
+    this.el.hide.addEventListener("click", (e) => { e.stopPropagation(); hiddenCards.add(this.key); saveHidden(); relayout(); });
   }
 
   destroy() { this.root.remove(); }
@@ -2631,14 +2686,14 @@ const betViews = new Map();   // bet id -> panel elements
 function paintBets(s) {
   const bets = s.bets || [];
   const on = betsOn && bets.length > 0;
-  $("btn-bets").classList.toggle("hidden", !bets.length || page === "bets");
+  $("btn-bets").classList.toggle("hidden", !bets.length || page !== "games");
   $("btn-bets").classList.toggle("on", on);
   $("btn-betpage").classList.toggle("hidden", !bets.length && page !== "bets");
   $("btn-betpage").classList.toggle("on", page === "bets");
   $("btn-betpage").innerHTML = page === "bets" ? "&#127944; Games" : "&#127919; Bets";
   document.body.classList.toggle("bets-on", on);
   const panel = $("bets");
-  panel.classList.toggle("hidden", !on || page === "bets");
+  panel.classList.toggle("hidden", !on || page !== "games");
   const keep = new Set();
   bets.forEach((b, i) => {
     keep.add(b.id);
@@ -2724,7 +2779,7 @@ function paintBetPage(s) {
   if (!betPage.empty) {
     betPage.empty = document.createElement("div");
     betPage.empty.className = "empty";
-    betPage.empty.innerHTML = "No bets yet.<br><small>Add them to <b>bet_config.json</b> (Flask app) or the <b>BETS</b> block at the top of the HTML file.</small>";
+    betPage.empty.innerHTML = "No bets yet.<br><small>Add rows to the <b>nfl_bets</b> and <b>nfl_bet_legs</b> tables in Supabase.</small>";
     root.appendChild(betPage.empty);
   }
   betPage.empty.classList.toggle("hidden", bets.length > 0);
@@ -2770,7 +2825,8 @@ function setPage(next) {
   if (next === page) return;
   closePlayer();
   page = next;
-  history.pushState(null, "", next === "bets" ? "#bets" : location.pathname + location.search);
+  history.pushState(null, "", next === "games" ? location.pathname + location.search : `#${next}`);
+  syncConfigPage();
   if (state) { paintBets(state); paintBetPage(state); }
   relayout();
 }
@@ -2780,6 +2836,7 @@ function openGame(key) {   // from the bet page: jump to that game's focus view
   page = "games";
   focusKey = key;
   history.pushState(null, "", `#focus=${encodeURIComponent(key)}`);
+  syncConfigPage();
   if (state) { paintBets(state); paintBetPage(state); }
   relayout();
 }
@@ -2867,6 +2924,24 @@ function paintPlayer() {
 }
 
 function relayout() { if (state) layoutGrid(state); }
+const cardLabel = (c) => (c.game ? `${c.game.away.abbr} @ ${c.game.home.abbr}` : (c.abbr || c.team || String(c.key)));
+function paintHiddenButton(allCards) {
+  const hid = allCards.filter((c) => hiddenCards.has(c.key));
+  $("btn-hidden").classList.toggle("hidden", !hid.length);
+  $("btn-hidden").innerHTML = `&#128065; Hidden (${hid.length})`;
+  const menu = $("hiddenmenu");
+  if (!hid.length) menu.classList.add("hidden");
+  menu.innerHTML = hid.map((c) => `<div class="hm-row"><b>${esc(cardLabel(c))}</b><button data-show="${esc(c.key)}">Show</button></div>`).join("")
+    + `<div class="hm-row"><button data-show="*">Show all</button></div>`;
+}
+$("btn-hidden").onclick = () => $("hiddenmenu").classList.toggle("hidden");
+$("hiddenmenu").addEventListener("click", (e) => {
+  const k = e.target.dataset && e.target.dataset.show;
+  if (k == null) return;
+  if (k === "*") hiddenCards.clear(); else hiddenCards.delete(k);
+  saveHidden();
+  relayout();
+});
 function setFocus(key) {
   if (key === focusKey) return;
   closePlayer();
@@ -2884,6 +2959,7 @@ addEventListener("popstate", () => {   // browser back/forward moves between pag
   const m = location.hash.match(/focus=([^&]+)/);
   focusKey = m ? decodeURIComponent(m[1]) : null;
   page = parsePage();
+  syncConfigPage();
   if (state) { paintBets(state); paintBetPage(state); }
   relayout();
 });
@@ -2895,15 +2971,18 @@ $("btn-sound").onclick = toggleSound;
 $("btn-overlay").onclick = toggleOverlay;
 $("btn-bets").onclick = toggleBets;
 $("btn-betpage").onclick = () => setPage(page === "bets" ? "games" : "bets");
+$("btn-config").onclick = () => setPage(page === "config" ? "games" : "config");
 $("btn-fields").onclick = toggleFields;
 $("btn-fields").classList.toggle("on", !fieldsOn);
 $("btn-overlay").classList.toggle("on", overlayOn);
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;   // typing in the config forms
   const k = e.key.toLowerCase();
   if (e.key === "Escape" && popup) closePlayer();          // Esc closes the popup first, then focus
   else if (e.key === "Escape" && focusKey) setFocus(null);
-  else if (e.key === "Escape" && page === "bets") setPage("games");
+  else if (e.key === "Escape" && page !== "games") setPage("games");
+  else if (k === "c") setPage(page === "config" ? "games" : "config");
   else if (k === "o") toggleOverlay();
   else if (k === "b") setPage(page === "bets" ? "games" : "bets");
   else if (k === "l") toggleBets();
@@ -2913,6 +2992,174 @@ addEventListener("keydown", (e) => {
   else if (k === "r") refreshNow();
   else if (k === "s") toggleSound();
   else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+});
+
+// ------------------------------------------------------------ config page (edits the Supabase tables)
+const cfgUI = { shown: false, data: null, msg: null };
+const STAT_LIST = api.betStats ? api.betStats() : [];
+const statLabel = (k) => (STAT_LIST.find((s) => s.key === k) || {}).label || k;
+const nextSort = (rows) => Math.max(0, ...rows.map((r) => r.sort_order || 0)) + 1;
+
+async function loadCfgData() {
+  const [settings, teams, players, bets] = await Promise.all([
+    SBClient.get("nfl_settings?select=*&limit=1"),
+    SBClient.get("nfl_teams?select=*&order=sort_order,id"),
+    SBClient.get("nfl_players?select=*&order=sort_order,id"),
+    SBClient.get("nfl_bets?select=*,nfl_bet_legs(*)&order=sort_order,id&nfl_bet_legs.order=sort_order,id"),
+  ]);
+  return { settings: (settings && settings[0]) || null, teams, players, bets };
+}
+function syncConfigPage() {
+  const show = page === "config";
+  $("configpage").classList.toggle("hidden", !show);
+  $("btn-config").classList.toggle("on", show);
+  document.body.classList.toggle("page-config", show);
+  if (show && !cfgUI.shown) renderConfig();
+  cfgUI.shown = show;
+}
+async function renderConfig() {
+  if (!cfgUI.data) $("configpage").innerHTML = '<div class="empty cfg-msg-wide">Loading config…</div>';
+  try { cfgUI.data = await loadCfgData(); }
+  catch (e) { cfgUI.msg = { bad: true, text: `Couldn't load config: ${e.message}` }; }
+  paintConfig();
+}
+function paintConfig() {
+  const root = $("configpage");
+  const d = cfgUI.data;
+  const dis = "";
+  let h = "";
+  if (cfgUI.msg) h += `<div class="cfg-msg wide${cfgUI.msg.bad ? " bad" : ""}">${esc(cfgUI.msg.text)}</div>`;
+  if (!d) { root.innerHTML = h; return; }
+
+  const s = d.settings || {};
+  const sel = (name, opts, cur) => `<select name="${name}"${dis}>${opts.map(([v, l]) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  h += `<section class="cfg-sec"><h2>Settings</h2><form data-form="settings">
+    <div class="cfg-row"><span class="grow">Refresh while live (s)</span><input name="live_seconds" type="number" min="5" max="300" value="${s.live_seconds ?? 15}"${dis}></div>
+    <div class="cfg-row"><span class="grow">Refresh when idle (s)</span><input name="idle_seconds" type="number" min="30" max="3600" value="${s.idle_seconds ?? 300}"${dis}></div>
+    <div class="cfg-row"><span class="grow">Theme</span>${sel("theme", [["dark", "Dark"], ["light", "Light"]], s.theme ?? "dark")}</div>
+    <div class="cfg-row"><span class="grow">Grid columns</span>${sel("grid_columns", [["auto", "Auto"], ...[1, 2, 3, 4, 5, 6].map((n) => [n, n])], s.grid_columns ?? "auto")}</div>
+    <div class="cfg-row"><span class="grow">Stats for players off-game</span>${sel("off_game_stats", [["lastGame", "Last game"], ["season", "Season"]], s.off_game_stats ?? "lastGame")}</div>
+    <div class="cfg-row"><label><input type="checkbox" name="alert_touchdown"${s.alert_touchdown ?? true ? " checked" : ""}${dis}> TD alerts</label>
+      <label><input type="checkbox" name="alert_turnover"${s.alert_turnover ?? true ? " checked" : ""}${dis}> Turnover alerts</label>
+      <label><input type="checkbox" name="alert_sound"${s.alert_sound ? " checked" : ""}${dis}> Sound</label></div>
+    <div class="cfg-add"><button${dis}>Save settings</button></div></form></section>`;
+
+  h += `<section class="cfg-sec"><h2>Teams <small class="muted">(follow every game of a team)</small></h2>`;
+  h += d.teams.map((t) => `<div class="cfg-row${t.enabled ? "" : " off"}"><b class="grow">${esc(t.team)}</b>
+      <label><input type="checkbox" data-chg="team-en" data-id="${t.id}"${t.enabled ? " checked" : ""}${dis}> on</label>
+      <button data-act="del-team" data-id="${t.id}"${dis}>&#10005;</button></div>`).join("") || '<div class="muted">No teams followed.</div>';
+  h += `<form data-form="add-team" class="cfg-add"><input name="team" placeholder="Team, e.g. KC" maxlength="4" required${dis}><button${dis}>Check &amp; add</button></form></section>`;
+
+  h += `<section class="cfg-sec wide"><h2>Players</h2>`;
+  h += d.players.map((p) => `<div class="cfg-row${p.enabled ? "" : " off"}"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.team)}</span></span>
+      <select data-chg="player-side" data-id="${p.id}"${dis}><option value="mine"${p.side === "mine" ? " selected" : ""}>mine</option><option value="opponent"${p.side === "opponent" ? " selected" : ""}>opponent</option></select>
+      <label><input type="checkbox" data-chg="player-en" data-id="${p.id}"${p.enabled ? " checked" : ""}${dis}> on</label>
+      <button data-act="del-player" data-id="${p.id}"${dis}>&#10005;</button></div>`).join("") || '<div class="muted">No players followed.</div>';
+  h += `<form data-form="add-player" class="cfg-add"><input name="name" placeholder="Player name" required${dis}><input name="team" placeholder="Team (optional)" maxlength="4" style="width:9em"${dis}>
+      <select name="side"${dis}><option value="mine">mine</option><option value="opponent">opponent</option></select><button${dis}>Check &amp; add</button></form></section>`;
+
+  h += `<section class="cfg-sec wide"><h2>Bets</h2>`;
+  for (const b of d.bets) {
+    const legs = b.nfl_bet_legs || [];
+    h += `<div class="cfg-bet${b.enabled ? "" : " off"}"><div class="cfg-row" style="border-top:0"><b class="grow">${esc(b.name)} <small class="muted">${legs.length > 1 ? "parlay" : "single"}</small></b>
+      <label><input type="checkbox" data-chg="bet-en" data-id="${b.id}"${b.enabled ? " checked" : ""}${dis}> on</label>
+      <button data-act="del-bet" data-id="${b.id}"${dis}>Delete bet</button></div>`;
+    h += legs.map((l) => `<div class="cfg-row"><span class="grow">${esc(l.player)} <span class="muted">${esc(l.team || "")}</span> &middot; ${esc(statLabel(l.stat))}${l.target != null ? ` &ge; <b>${esc(l.target)}</b>` : ""}</span>
+      <button data-act="del-leg" data-id="${l.id}"${dis}>&#10005;</button></div>`).join("");
+    h += `<form data-form="add-leg" data-bet="${b.id}" class="cfg-add"><input name="player" placeholder="Player" required${dis}><input name="team" placeholder="Team" maxlength="4" style="width:6em"${dis}>
+      <select name="stat" data-chg="leg-stat"${dis}>${STAT_LIST.map((x) => `<option value="${x.key}">${esc(x.label)}</option>`).join("")}</select>
+      <input name="target" type="number" step="any" min="0" placeholder="Target"${dis}><button${dis}>Check &amp; add leg</button></form></div>`;
+  }
+  if (!d.bets.length) h += '<div class="muted">No bets yet.</div>';
+  h += `<form data-form="add-bet" class="cfg-add"><input name="name" placeholder="New bet name" required${dis}><button${dis}>Add bet</button></form></section>`;
+  root.innerHTML = h;
+  root.querySelectorAll('select[name="stat"]').forEach(syncLegTarget);
+}
+function syncLegTarget(selEl) {
+  const kind = (STAT_LIST.find((x) => x.key === selEl.value) || {}).kind;
+  const t = selEl.form.elements.target;
+  t.disabled = kind === "binary";
+  t.required = kind !== "binary";
+  if (kind === "binary") t.value = "";
+}
+
+async function cfgDo(fn, okText) {
+  cfgUI.msg = null;
+  try { await fn(); cfgUI.msg = okText ? { text: okText } : null; await renderConfig(); api.refresh(); }
+  catch (e) { cfgUI.msg = { bad: true, text: e.message || String(e) }; paintConfig(); }
+}
+const changed = (rows) => { if (!rows || !rows.length) throw new Error("Nothing was changed. The database policies may not allow this change."); return rows; };
+async function checkPlayer(name, team) {
+  if (!api.lookupPlayer) throw new Error("Player lookup isn't available in this build.");
+  const r = await api.lookupPlayer(name, team);
+  if (!r.ok) throw new Error(r.error);
+  if (r.fuzzy && !confirm(`${r.note}\n\nUse ${r.name} (${r.team}${r.pos ? ", " + r.pos : ""})?`)) throw new Error("Cancelled.");
+  return r;
+}
+async function checkTeam(abbr) {
+  const r = await api.lookupTeam(abbr);
+  if (!r.ok) throw new Error(r.error);
+  return r;
+}
+const rowId = (el) => `id=eq.${el.dataset.id}`;
+
+$("configpage").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target, v = (n) => (f.elements[n] ? f.elements[n].value.trim() : "");
+  const d = cfgUI.data;
+  switch (f.dataset.form) {
+    case "settings": return cfgDo(async () => {
+      const payload = {
+        live_seconds: parseInt(v("live_seconds"), 10), idle_seconds: parseInt(v("idle_seconds"), 10), theme: v("theme"),
+        grid_columns: v("grid_columns"), off_game_stats: v("off_game_stats"),
+        alert_touchdown: f.elements.alert_touchdown.checked, alert_turnover: f.elements.alert_turnover.checked, alert_sound: f.elements.alert_sound.checked,
+        updated_at: new Date().toISOString(),
+      };
+      if (d.settings) changed(await SBClient.update("nfl_settings", "id=eq.1", payload));
+      else await SBClient.insert("nfl_settings", [{ id: 1, ...payload }]);
+    }, "Settings saved.");
+    case "add-team": return cfgDo(async () => {
+      const t = await checkTeam(v("team"));
+      await SBClient.insert("nfl_teams", [{ team: t.abbr, sort_order: nextSort(d.teams) }]);
+    }, "Team added.");
+    case "add-player": return cfgDo(async () => {
+      const p = await checkPlayer(v("name"), v("team") || null);
+      await SBClient.insert("nfl_players", [{ name: p.name, team: p.team, side: v("side"), sort_order: nextSort(d.players) }]);
+    }, "Player added.");
+    case "add-bet": return cfgDo(async () => {
+      await SBClient.insert("nfl_bets", [{ name: v("name"), sort_order: nextSort(d.bets) }]);
+    }, "Bet added. Now add legs to it.");
+    case "add-leg": return cfgDo(async () => {
+      const bet = d.bets.find((b) => String(b.id) === f.dataset.bet);
+      const stat = v("stat"), binary = (STAT_LIST.find((x) => x.key === stat) || {}).kind === "binary";
+      const target = binary ? null : parseFloat(v("target"));
+      if (!binary && !(target > 0)) throw new Error("Enter a target above 0.");
+      const p = await checkPlayer(v("player"), v("team") || null);
+      await SBClient.insert("nfl_bet_legs", [{ bet_id: bet.id, player: p.name, team: p.team, stat, target, sort_order: nextSort(bet.nfl_bet_legs || []) }]);
+    }, "Leg added.");
+  }
+});
+$("configpage").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  switch (b.dataset.act) {
+    case "del-team": return cfgDo(async () => changed(await SBClient.remove("nfl_teams", rowId(b))), "Team removed.");
+    case "del-player": return cfgDo(async () => changed(await SBClient.remove("nfl_players", rowId(b))), "Player removed.");
+    case "del-leg": return cfgDo(async () => changed(await SBClient.remove("nfl_bet_legs", rowId(b))), "Leg removed.");
+    case "del-bet":
+      if (!confirm("Delete this bet and all its legs?")) return;
+      return cfgDo(async () => changed(await SBClient.remove("nfl_bets", rowId(b))), "Bet removed.");
+  }
+});
+$("configpage").addEventListener("change", (e) => {
+  const el = e.target, c = el.dataset.chg;
+  if (!c) return;
+  if (c === "leg-stat") return syncLegTarget(el);
+  const upd = (table, patch) => cfgDo(async () => changed(await SBClient.update(table, rowId(el), patch)));
+  if (c === "team-en") upd("nfl_teams", { enabled: el.checked });
+  else if (c === "player-en") upd("nfl_players", { enabled: el.checked });
+  else if (c === "player-side") upd("nfl_players", { side: el.value });
+  else if (c === "bet-en") upd("nfl_bets", { enabled: el.checked });
 });
 
 applyTheme();
